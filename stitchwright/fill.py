@@ -18,6 +18,9 @@ Quality features:
   the shape's edge (later covered by the outline) instead of by jumps.
 
 Fill patterns (FillSpec.pattern):
+- satin: narrow parts (up to 6 mm wide: lettering, dashes, small details) are sewn
+  as satin columns that follow the shape, edge to edge, as commercial designs sew
+  them (see satin_fill.py); wider parts get rows. The default;
 - rows: plain rows (above);
 - contour: rings that follow the outline, inwards (see contour.py);
 - diamond, wave: rows whose needle drops line up along diamond or wavy lines, so
@@ -36,7 +39,7 @@ from __future__ import annotations
 
 import bisect
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -50,24 +53,30 @@ CLOSE_GAP_MM = 0.5     # outlines whose ends are this close count as closed
 MAX_TRAVEL_MM = 150.0  # longer trips along the edge are left as jumps (each jump is a thread
                        # to cut by hand on a machine without a cutter, like the PE540D)
 NONZERO, EVENODD = "nonzero", "evenodd"    # fill rules, as SVG names them
-KNOCKOUT_OVERLAP_MM = 0.4   # a cut-out fill still reaches this far under the shape on top
+# a cut-out fill still reaches this far under the shape on top, so fabric pulled in by
+# the stitches doesn't open a gap between them; commercial designs overlap 1-2.5 mm, and
+# leave the fill under details narrower than twice this uncut, as they do
+KNOCKOUT_OVERLAP_MM = 1.0
 PATTERN_CLEAR = 0.2     # pattern fills: no ordinary drop within this many stitches of a pattern line
 
 
 @dataclass(frozen=True)
 class FillSpec:
+    # The defaults are what commercial PES designs use: rows 0.15-0.27 mm apart, stitches
+    # 3.6-4.2 mm (Brother's PE-Design uses 4 mm), narrow parts in satin.
     color: RGB | None = None    # fill thread; None = the object's own thread
     angle: float = 45.0         # row direction, degrees (0 = horizontal, positive = clockwise)
     spacing: float = 0.2        # mm between rows (smaller = denser); 0.4 left fabric showing
-    stitch_len: float = 3.5     # mm, longest stitch along a row
+    stitch_len: float = 4.0     # mm, longest stitch along a row
     underlay: bool = True       # sparse rows at right angles first
     pull_comp: float = 0.2      # mm added to each end of a row at the shape's edge
-    pattern: str = "rows"       # rows | contour | diamond | wave | crosshatch (FILL_PATTERNS)
+    pattern: str = "satin"      # satin | rows | contour | diamond | wave | crosshatch (FILL_PATTERNS)
     pattern_size: float = 5.0   # mm, size of the diamonds or waves
 
 
 # names shown to the user, in menu order
-FILL_PATTERNS = {"rows": "Rows", "contour": "Contour (follows the outline)",
+FILL_PATTERNS = {"satin": "Satin (rows where wide)", "rows": "Rows",
+                 "contour": "Contour (follows the outline)",
                  "diamond": "Diamonds", "wave": "Waves", "crosshatch": "Criss-cross"}
 
 
@@ -75,7 +84,9 @@ FILL_PATTERNS = {"rows": "Rows", "contour": "Contour (follows the outline)",
 class SatinSpec:
     """An outline sewn as something other than a plain run stitch (see style)."""
     width: float = 2.0          # mm, column width (satin, zigzag) or prong length (blanket)
-    spacing: float = 0.4        # mm between needle points along the line (bean: stitch length)
+    spacing: float = 0.2        # mm between needle points along the line (bean: stitch length);
+                                # satin: 0.2 puts the drops on each edge 0.4 mm apart, as
+                                # commercial designs do (0.4 was half as dense)
     underlay: bool = True       # centre walk first (satin, zigzag)
     pull_comp: float = 0.2      # mm added to the width (satin, zigzag)
     style: str = "satin"        # satin | bean | zigzag | blanket (OUTLINE_STYLES)
@@ -84,8 +95,13 @@ class SatinSpec:
 # names shown to the user, and each style's usual (width, spacing, underlay)
 OUTLINE_STYLES = {"bean": "Bean (triple run, bold)", "satin": "Satin column",
                   "zigzag": "Zigzag", "blanket": "Blanket (appliqué edge)"}
-STYLE_DEFAULTS = {"satin": (2.0, 0.4, True), "bean": (2.0, 2.5, False),
+STYLE_DEFAULTS = {"satin": (2.0, 0.2, True), "bean": (2.0, 2.5, False),
                   "zigzag": (2.0, 1.5, False), "blanket": (2.5, 2.5, False)}
+# the border a filled shape gets by default: a satin column over the fill's edge, with
+# the fill running under it (the fill reaches the column's middle plus its pull
+# compensation), as commercial designs border their fills; lettering gets a narrower one
+BORDER = SatinSpec(width=2.0)
+TEXT_BORDER = SatinSpec(width=1.5)
 
 
 def outline_spec(style: str, width: float | None = None, spacing: float | None = None
@@ -99,15 +115,23 @@ def outline_spec(style: str, width: float | None = None, spacing: float | None =
 def closed_rings(polylines) -> list[list[Point]]:
     """The closed (or nearly closed) outlines of a shape, each ending on its start."""
     rings = []
-    for pl in polylines:
-        pts = list(pl.points)
-        if len(pts) < 3:
-            continue
-        if pl.closed or math.dist(pts[0], pts[-1]) <= CLOSE_GAP_MM:
-            if pts[0] != pts[-1]:
-                pts.append(pts[0])
-            rings.append(pts)
+    polylines = list(polylines)
+    for i in ring_indices(polylines):
+        pts = list(polylines[i].points)
+        if pts[0] != pts[-1]:
+            pts.append(pts[0])
+        rings.append(pts)
     return rings
+
+
+def ring_indices(polylines) -> list[int]:
+    """Which of the polylines closed_rings turns into rings, in its order."""
+    out = []
+    for i, pl in enumerate(polylines):
+        pts = pl.points
+        if len(pts) >= 3 and (pl.closed or math.dist(pts[0], pts[-1]) <= CLOSE_GAP_MM):
+            out.append(i)
+    return out
 
 
 def can_fill(polylines) -> bool:
@@ -177,9 +201,31 @@ def _subtract(segs, cuts):
     return out
 
 
-def _rows(rings, cutouts, angle, spacing, inset=0.0, extend=0.0, rule=NONZERO):
+def _clip(segs, y, co, si, clip):
+    """The parts of row segments (rows' frame) on grid cells that `clip` marks: clip is
+    (cells, x of column 0, y of row 0, cell size), in the drawing's frame."""
+    cells, x0, y0, px = clip
+    h, w = cells.shape
+    out = []
+    for a, b in segs:
+        n = max(2, int(math.ceil((b - a) / (px / 2))) + 1)
+        us = np.linspace(a, b, n)
+        xs, ys = us * co - y * si, us * si + y * co           # back to the drawing's frame
+        c = np.rint((xs - x0) / px).astype(np.int64)
+        r = np.rint((ys - y0) / px).astype(np.int64)
+        ok = (r >= 0) & (r < h) & (c >= 0) & (c < w)
+        keep = np.zeros(n, dtype=bool)
+        keep[ok] = cells[r[ok], c[ok]]
+        edges = np.flatnonzero(np.diff(np.r_[False, keep, False].astype(np.int8)))
+        for i0, i1 in zip(edges[0::2], edges[1::2] - 1):
+            out.append((float(us[i0]), float(us[i1])))
+    return out
+
+
+def _rows(rings, cutouts, angle, spacing, inset=0.0, extend=0.0, rule=NONZERO, clip=None):
     """Row segments of the shape in a frame where rows are horizontal. cutouts is a
-    list of (rings, rule), one per shape whose area is left out.
+    list of (rings, rule), one per shape whose area is left out; clip, if given, keeps
+    only the parts of rows on the grid cells it marks (see _clip).
     Returns (rows, (cos, sin)); rows is a list of (y, [(x0, x1), ...])."""
     a = math.radians(angle)
     co, si = math.cos(a), math.sin(a)
@@ -210,6 +256,8 @@ def _rows(rings, cutouts, angle, spacing, inset=0.0, extend=0.0, rule=NONZERO):
             cuts = [(a, b) for a, b in cuts if b > a]
             if cuts:
                 segs = _subtract(segs, cuts)
+        if clip is not None:
+            segs = _clip(segs, y, co, si, clip)
         rows.append((y, [(p, q) for p, q in segs if q - p > 0.3]))
         y += spacing
     return rows, (co, si)
@@ -406,21 +454,49 @@ TRAVEL_CORNER_DEG = 35  # travel always drops the needle on turns sharper than t
 
 
 def fill_paths(polylines, spec: FillSpec, min_len: float = 0.4,
-               cutouts=None, hidden: bool = True, rule: str = NONZERO) -> list[list[Point]]:
+               cutouts=None, hidden: bool = True, rule: str = NONZERO,
+               info: dict | None = None) -> list[list[Point]]:
     """Needle-point paths that fill the closed outlines in `polylines` (mm):
     underlay first (if any), then the top fill, joined by travel where possible.
     cutouts: for each filled shape stacked above, (its rings, its fill rule): areas
-    left out.
+    left out (satin parts ignore them: they are narrow, and are sewn whole).
     hidden: an outline will be sewn on top, covering travel stitches along the edge;
     if not, travel runs a little inside the fill instead, where the fill covers it.
-    rule: which areas the outlines enclose, NONZERO (SVG's default) or EVENODD."""
+    rule: which areas the outlines enclose, NONZERO (SVG's default) or EVENODD.
+    info: if given, info["border"] is set to the outlines a border goes along, as
+    (points, closed) pairs: for the satin pattern, the rings of the pieces sewn all in
+    rows (satin ends on the edge itself, and a letter mixing the two has no border, as
+    in commercial lettering); None for the other patterns (the whole outline)."""
     rings = closed_rings(polylines)
+    if info is not None:
+        info["border"] = None
     if not rings or spec.spacing <= 0 or spec.stitch_len <= 0:
         return []
+    if spec.pattern == "satin":
+        from .satin_fill import satin_fill
+        rows_spec = replace(spec, pattern="rows")
+
+        def rows(part_rings, clip=None, travel=None, hide=None):
+            return _fill_rows(part_rings, rows_spec, min_len, cutouts,
+                              hidden if hide is None else hide, rule, clip, travel)
+
+        paths, border = satin_fill(rings, spec, rule, min_len, rows=rows)
+        if info is not None:
+            info["border"] = border
+        return paths
+    return _fill_rows(rings, spec, min_len, cutouts, hidden, rule)
+
+
+def _fill_rows(rings, spec: FillSpec, min_len: float, cutouts, hidden: bool,
+               rule: str, clip=None, travel=None) -> list[list[Point]]:
+    """fill_paths for every pattern but satin. clip (rows patterns only): sew only on
+    the grid cells it marks (see _clip): the thick parts of a satin-pattern shape.
+    travel: the rings (even-odd) the travel between pieces follows instead (a little
+    inside them unless hidden): those thick parts' own edges."""
     paths = []
     if spec.underlay:
         rows, cs = _rows(rings, cutouts, spec.angle + 90, max(2.0, spec.spacing * 5), inset=0.6,
-                         rule=rule)
+                         rule=rule, clip=clip)
         paths += _unrotate(_serpentine(rows, min(3.0, spec.stitch_len), min_len, stagger=False), cs)
     groups = [0] * len(paths)
     if spec.pattern == "contour":
@@ -437,12 +513,17 @@ def fill_paths(polylines, spec: FillSpec, min_len: float = 0.4,
             paths += top
             groups += [layer] * len(top)
     else:
-        rows, cs = _rows(rings, cutouts, spec.angle, spec.spacing, extend=spec.pull_comp, rule=rule)
+        rows, cs = _rows(rings, cutouts, spec.angle, spec.spacing, extend=spec.pull_comp, rule=rule,
+                         clip=clip)
         top = _unrotate(_serpentine(rows, spec.stitch_len, min_len, drops=_pattern_drops(spec)),
                         cs)
         paths += top
         groups += [1] * len(top)
-    travel = rings if hidden else [inset_ring(r, rings, TRAVEL_INSET_MM, rule) for r in rings]
+    if travel is not None:
+        travel = travel if hidden else [inset_ring(r, travel, TRAVEL_INSET_MM, EVENODD)
+                                        for r in travel]
+    else:
+        travel = rings if hidden else [inset_ring(r, rings, TRAVEL_INSET_MM, rule) for r in rings]
     return travel_join(paths, travel, L=2.5, min_len=min_len, groups=groups)
 
 
@@ -499,9 +580,19 @@ def inset_ring(ring, rings, dist: float, rule: str = NONZERO) -> list[Point]:
         mlen = math.hypot(*m)
         if mlen > 3:                                     # cap the miter at sharp corners
             m = (m[0] * 3 / mlen, m[1] * 3 / mlen)
-        q = (p[0] + m[0] * dist, p[1] + m[1] * dist)
-        if not _inside_fill(q, rings, rule):
-            q = (p[0] - m[0] * dist, p[1] - m[1] * dist)
+        # into the fill, whichever way that is; where the shape is too thin for the
+        # whole distance (a hairline) less far, else on the edge itself: never outside
+        # it, where the travel would show as a loose thread beside the shape
+        q = p
+        for d in (dist, dist / 2, dist / 4):
+            a = (p[0] + m[0] * d, p[1] + m[1] * d)
+            b = (p[0] - m[0] * d, p[1] - m[1] * d)
+            if _inside_fill(a, rings, rule):
+                q = a
+                break
+            if _inside_fill(b, rings, rule):
+                q = b
+                break
         out.append(q)
     return out + [out[0]]
 

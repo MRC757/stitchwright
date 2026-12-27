@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 import pyembroidery
 from pyembroidery import EmbPattern, EmbThread
 
-from .fill import FILL_PATTERNS, FillSpec, SatinSpec, can_fill
+from .fill import BORDER, FILL_PATTERNS, FillSpec, SatinSpec, can_fill
 from .palette import Thread, nearest_brother, parse_color, thread_for_rgb, to_hex
 from .preview import render_preview
 from .stitching import ColorBlock, Settings, plan_blocks, stitch_points
@@ -86,8 +86,10 @@ class Choices:
     skip: list[str] = field(default_factory=list)                # objects left out
     fills: dict[str, str | None] = field(default_factory=dict)   # object -> fill colour (None: own)
     no_outline: list[str] = field(default_factory=list)          # objects sewn without outline
-    satins: dict = field(default_factory=dict)   # object -> satin width (mm), or a SatinSpec
-                                                 # for any outline style (bean, zigzag, ...)
+    satins: dict = field(default_factory=dict)   # object -> satin width (mm), a SatinSpec
+                                                 # for any outline style (bean, zigzag, ...),
+                                                 # or "run" for a plain run stitch; a filled
+                                                 # object not named here gets fill.BORDER
     fill_spec: FillSpec = field(default_factory=FillSpec)        # angle, density, ... for fills
 
 
@@ -152,8 +154,19 @@ def apply_color_choices(design: Design, choices: Choices) -> None:
                                      color=parse_color(col) if col else None)
     for key in no_outline or []:
         find(key).outline = False
+    chosen = set()
     for key, width in (satins or {}).items():
-        find(key).satin = width if isinstance(width, SatinSpec) else SatinSpec(width=width)
+        o = find(key)
+        chosen.add(o.obj_id)
+        if width == "run":
+            o.satin = None
+        else:
+            o.satin = width if isinstance(width, SatinSpec) else SatinSpec(width=width)
+    # a shape filled here is bordered with satin, as commercial designs border their fills
+    for key in fills or {}:
+        o = find(key)
+        if o.obj_id not in chosen and o.satin is None:
+            o.satin = BORDER
 
 
 def snap_colors(design: Design, snap: bool = True) -> dict[str, RGB]:

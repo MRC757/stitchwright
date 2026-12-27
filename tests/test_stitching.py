@@ -188,16 +188,20 @@ def test_fills_sew_before_outlines_and_share_a_block(tmp_path):
     d = Design([a, b], [])
     plan = plan_design(d, placed=True, fills={"a": None, "b": "Yellow"})
     labels = [tu.object_ids for tu in plan.report.thread_map]
-    # red fill, yellow fill, then outlines: blue, and red sharing nothing with yellow
+    # red fill, yellow fill, then the satin borders filled shapes get: blue, and red
+    # sharing nothing with yellow
     assert labels[0] == ["a fill"] and labels[1] == ["b fill"]
-    assert sorted(sum(labels[2:], [])) == ["a", "b"]
+    assert sorted(sum(labels[2:], [])) == ["a satin", "b satin"]
     assert plan.report.thread_map[1].thread.name == "Yellow"
     # fill in the outline's own thread shares a block with that outline
     plan2 = plan_design(Design([a], []), placed=True, fills={"a": None})
-    assert [tu.object_ids for tu in plan2.report.thread_map] == [["a fill", "a"]]
+    assert [tu.object_ids for tu in plan2.report.thread_map] == [["a fill", "a satin"]]
     plan3 = plan_design(Design([a], []), placed=True, fills={"a": None}, no_outline=["a"])
     assert [tu.object_ids for tu in plan3.report.thread_map] == [["a fill"]]
     assert plan2.report.stitch_count > plan3.report.stitch_count > 300   # outline adds stitches
+    # a plain run outline when asked for
+    plan4 = plan_design(Design([a], []), placed=True, fills={"a": None}, satins={"a": "run"})
+    assert [tu.object_ids for tu in plan4.report.thread_map] == [["a fill", "a"]]
 
 
 def test_open_shapes_cannot_be_filled(tmp_path):
@@ -226,7 +230,7 @@ def test_underlay_comes_first_and_pull_comp_widens():
 
 def test_fill_under_a_stacked_shape_is_cut_out():
     from stitchwright.svg_import import DesignObject
-    from stitchwright.fill import FillSpec
+    from stitchwright.fill import KNOCKOUT_OVERLAP_MM, FillSpec
     lower = DesignObject(1, "low", "Rect", (255, 0, 0), [square(0, 0, 30, 30)], color=(255, 0, 0),
                          fill=FillSpec(underlay=False))
     upper = DesignObject(2, "up", "Rect", (0, 0, 255), [square(10, 10, 20, 20)], color=(0, 0, 255),
@@ -234,7 +238,8 @@ def test_fill_under_a_stacked_shape_is_cut_out():
     from stitchwright.stitching import Settings, plan_blocks
     blocks = plan_blocks([lower, upper], Settings())
     low_pts = [p for b in blocks for r in b.runs if r.object_id == "low" and r.fill for p in r.points]
-    inside = [p for p in low_pts if 10.5 < p[0] < 19.5 and 10.5 < p[1] < 19.5]
+    a, b = 10 + KNOCKOUT_OVERLAP_MM + 0.1, 20 - KNOCKOUT_OVERLAP_MM - 0.1   # under, past the overlap
+    inside = [p for p in low_pts if a < p[0] < b and a < p[1] < b]
     assert low_pts and not inside
     kept = plan_blocks([lower, upper], Settings(knockout=False))
     low2 = [p for b in kept for r in b.runs if r.object_id == "low" and r.fill for p in r.points]
@@ -263,11 +268,11 @@ def test_travel_joins_fill_pieces_instead_of_jumping():
     from stitchwright.svg_import import Polyline
     # a U shape: the rows split into two arms, which travel along the edge joins up
     u = Polyline([(0, 0), (9, 0), (9, 9), (6, 9), (6, 3), (3, 3), (3, 9), (0, 9), (0, 0)], True)
-    spec = FillSpec(angle=0, underlay=False, pull_comp=0)
+    spec = FillSpec(angle=0, underlay=False, pull_comp=0, pattern="rows")   # narrow: not satin
     paths = fill_paths([u], spec)
     assert len(paths) == 1                         # joined by travel stitches
     pts = paths[0]
-    assert max(math.dist(a, b) for a, b in zip(pts, pts[1:])) <= 3.9 + 1e-6
+    assert max(math.dist(a, b) for a, b in zip(pts, pts[1:])) <= spec.stitch_len + 0.4 + 1e-6
 
 
 @pytest.mark.parametrize("angle", [0, 45, 90])
@@ -310,12 +315,12 @@ def test_travel_is_stitched_like_a_run_not_copied_from_a_dense_outline():
     dense = [corners[0]]
     for a, b in zip(corners, corners[1:]):
         dense += subdivide(a, b, 0.2)
-    paths = fill_paths([Polyline(dense, True)], FillSpec(angle=0, underlay=False, pull_comp=0),
-                       min_len=0.4)
+    spec = FillSpec(angle=0, underlay=False, pull_comp=0, pattern="rows")
+    paths = fill_paths([Polyline(dense, True)], spec, min_len=0.4)
     assert len(paths) == 1
     steps = [math.dist(a, b) for a, b in zip(paths[0], paths[0][1:])]
     assert min(steps) >= 0.4 - 1e-9
-    assert max(steps) <= 3.9 + 1e-6
+    assert max(steps) <= spec.stitch_len + 0.4 + 1e-6
 
 
 def test_filled_lettering_has_no_tiny_stitches(tmp_path):
@@ -428,7 +433,7 @@ def test_travel_runs_inside_the_fill_when_no_outline_covers_it():
     from stitchwright.svg_import import Polyline
     u = Polyline([(0, 0), (9, 0), (9, 9), (6, 9), (6, 3), (3, 3), (3, 9), (0, 9), (0, 0)], True)
     ring = closed_rings([u])[0]
-    spec = FillSpec(angle=0, spacing=0.4, underlay=False, pull_comp=0)
+    spec = FillSpec(angle=0, spacing=0.4, underlay=False, pull_comp=0, pattern="rows")
     row_ys = [0.2 + 0.4 * k for k in range(22)]          # rows at y = 0.2 ... 8.6
 
     def travel_points(paths):

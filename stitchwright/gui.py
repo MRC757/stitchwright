@@ -1137,7 +1137,8 @@ class App:
             f"Fill and outline: {len(ids)} objects"
         res = FillDialog(self.root, self.ui, title, self.doc.fills.get(first),
                          first not in self.doc.no_outline, self.chosen_rgb(self.obj(first)),
-                         self.doc.satins.get(first), can_fill_shape=bool(fillable)).wait()
+                         self.doc.satins.get(first), can_fill_shape=bool(fillable),
+                         defaults=self.doc.default_stitches(first)).wait()
         if res is None:
             return
         left_out = self.doc.set_stitches(ids, res["fill"], res["outline"], res["satin"])

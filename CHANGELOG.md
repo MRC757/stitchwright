@@ -1,5 +1,56 @@
 # Changelog
 
+## 0.4.0 (2026-12-26)
+
+Stitches now look like a commercial design's. These defaults come from measuring six PES
+designs made with Brother's own software against Stitchwright's output.
+
+- **Satin lettering and satin fill.** A new fill pattern, **satin**, sews the parts of a shape
+  up to 6 mm wide as satin columns whose stitches go from edge to edge and turn with the
+  shape, the way commercial designs sew lettering and small details. Each stroke is sewn
+  out and back (a centre walk out, the satin back over it), so a letter needs no jumps.
+  Corners are mitred, stroke ends are covered square, and hairlines are sewn at least
+  0.8 mm wide. Parts wider than 6 mm are filled with rows; a letter with both, such as
+  Broadway's or Bodoni's, gets rows in its thick stems and satin in its thin strokes,
+  overlapping where they meet, with the satin sewn first and the rows last, over the runs
+  between the parts, so each letter is sewn without jumps. It is the default fill pattern,
+  and new text (and text in an SVG) starts as satin lettering. Text in a single-line font
+  is still sewn as a run stitch.
+- **Where strokes meet, satin is sewn once.** At a join, the stroke that carries on through
+  is sewn whole and the others stop just inside its edge (0.4 mm), at sharp corners too, so
+  joins are no longer sewn two or three times over into hard lumps. No needle drop goes
+  down in a hole already used (on the inside of tight curves, every other stitch stops
+  short instead), and any small patch left bare between strokes gets a few stitches of
+  its own.
+- **Fills without an outline no longer leave loose threads beside thin parts.** Travel
+  between a fill's pieces runs 0.3 mm inside the fill when there is no outline to hide it;
+  where the shape was thinner than that, it came out beside the shape. It now stays on the
+  edge there.
+- **Satin borders.** A shape filled for the first time is offered a 2 mm satin border, and
+  the fill runs under it, to its middle and beyond. With a run-stitch outline the fill
+  overlapped the outline by only about 0.35 mm, so fabric pulled in by the stitches could
+  open a gap between them. Commercial designs overlap 1.5–2.5 mm. On a satin-pattern fill the
+  border is sewn only around pieces filled all in rows: satin ends on the edge by itself,
+  and a letter mixing satin and rows gets none, as in commercial lettering. On the command
+  line, `--fill` adds the border too; `--outline OBJECT=run` asks for a plain run stitch.
+- **Denser satin.** Satin needle drops are now 0.4 mm apart along each edge (spacing
+  0.2 mm), as in commercial designs; they were 0.8 mm apart, half as dense.
+- **Fill stitches are 4 mm** by default (they were 3.5 mm), as in Brother's designs.
+- **Fills reach 1 mm under shapes stacked on top** (they reached 0.4 mm), and aren't cut
+  out at all under details narrower than 2 mm, as commercial designs leave them.
+- **PES files from Brother's software keep their colours.** PE-Design and the Artspira app
+  write a PES file's thread names in UTF-16 text, which the PES reader took for 8-bit text,
+  so it got every colour of such a file wrong (a black-and-white design came in magenta and
+  purple). Both kinds of text are read now; a thread table that still can't be read falls back
+  to the colours the machine itself shows.
+- **Set to defaults** in *Fill / outline…* fills in the default stitches for that kind of
+  object (satin lettering for text, a filled shape with a satin border, and so on); press OK
+  to use them.
+
+Projects saved earlier keep their own fill and outline settings; only new objects get the new
+defaults. To bring an older object up to them, select it, choose *Fill / outline…*, press
+**Set to defaults** and then OK.
+
 ## 0.3.0 (2026-11-15)
 
 **Testers wanted for the Ubuntu version.** It is tested automatically (installed on Ubuntu

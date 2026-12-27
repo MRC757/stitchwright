@@ -548,10 +548,13 @@ class TextDialog(tk.Toplevel):
 class FillDialog(tk.Toplevel):
     """Modal dialog for an object's fill and outline stitches. After wait(),
     .result is None (cancelled) or a dict with keys fill (FillSpec or None),
-    outline (bool) and satin (SatinSpec or None)."""
+    outline (bool) and satin (SatinSpec or None). With defaults, (fill, outline,
+    satin) as Document.default_stitches gives them, a Set to defaults button fills
+    them in."""
 
     def __init__(self, parent, ui: float, title: str, spec: FillSpec | None, outline: bool,
-                 outline_rgb, satin: SatinSpec | None = None, can_fill_shape: bool = True):
+                 outline_rgb, satin: SatinSpec | None = None, can_fill_shape: bool = True,
+                 defaults: tuple | None = None):
         super().__init__(parent)
         self.title(title)
         self.transient(parent)
@@ -559,6 +562,7 @@ class FillDialog(tk.Toplevel):
         self.ui = ui
         self.result = None
         self.can_fill_shape = can_fill_shape
+        self.defaults = defaults
         base = spec or FillSpec()
         self.other_rgb = base.color or outline_rgb
         # ticked if it already has a fill, or if it is a closed shape not yet given a satin border
@@ -572,7 +576,9 @@ class FillDialog(tk.Toplevel):
         self.v_pattern = tk.StringVar(value=FILL_PATTERNS.get(base.pattern, FILL_PATTERNS["rows"]))
         self.v_psize = tk.StringVar(value=f"{base.pattern_size:g}")
         self.v_outline = tk.BooleanVar(value=outline)
-        style = satin.style if satin else "run"
+        # a shape being filled for the first time gets a satin border, as commercial
+        # designs border their fills (only around the parts filled with rows, see fill.py)
+        style = satin.style if satin else ("satin" if spec is None and can_fill_shape else "run")
         self.v_style = tk.StringVar(value=style)
         w, sp, _ = STYLE_DEFAULTS.get(style, STYLE_DEFAULTS["satin"])
         self.v_width = tk.StringVar(value=f"{satin.width if satin else w:g}")
@@ -618,7 +624,7 @@ class FillDialog(tk.Toplevel):
         self.widgets.append(cb)
         rows = (("Angle (°)", self.v_angle, "direction of the rows; turns with the object"),
                 ("Row spacing (mm)", self.v_spacing, "0.2 covers solidly; larger is lighter"),
-                ("Stitch length (mm)", self.v_len, "3–4 mm"),
+                ("Stitch length (mm)", self.v_len, "4 mm, as commercial designs (rows)"),
                 ("Pull compensation (mm)", self.v_pull, "0.2 typical; more for stretchy fabric"),
                 ("Pattern size (mm)", self.v_psize, "diamonds and waves: 3–10 mm"))
         self.e_psize = None
@@ -634,6 +640,8 @@ class FillDialog(tk.Toplevel):
                             variable=self.v_underlay)
         u.grid(row=8, column=0, columnspan=3, sticky="w", pady=(4, 0))
         self.widgets.append(u)
+        self.l_phint = ttk.Label(ff, text="", wraplength=int(420 * ui), **grey)
+        self.l_phint.grid(row=9, column=0, columnspan=3, sticky="w", pady=(4, 0))
 
         # Outline ---------------------------------------------------------
         fo = ttk.LabelFrame(f, text=" Outline ", padding=8)
@@ -660,20 +668,47 @@ class FillDialog(tk.Toplevel):
         self.l_ospacing.grid(row=0, column=2, sticky="w")
         self.e_ospacing = ttk.Entry(nf, textvariable=self.v_ospacing, width=5)
         self.e_ospacing.grid(row=0, column=3, sticky="w", padx=6)
-        self.l_ohint = ttk.Label(fo, text="", **grey)
+        self.l_ohint = ttk.Label(fo, text="", wraplength=int(420 * ui), **grey)
         self.l_ohint.grid(row=3, column=0, columnspan=3, sticky="w", pady=(2, 0))
 
         self.info = ttk.Label(f, text="", foreground=ERROR_COLOUR)
         self.info.pack(anchor="w", pady=(6, 0))
         bf = ttk.Frame(f)
-        bf.pack(anchor="e", pady=(8, 0))
+        bf.pack(fill="x", pady=(8, 0))
         ttk.Button(bf, text="Cancel", command=self.destroy).pack(side="right")
         ttk.Button(bf, text="OK", command=self._ok).pack(side="right", padx=6)
+        if defaults is not None:
+            ttk.Button(bf, text="Set to defaults", command=self._set_defaults).pack(side="left")
         self.bind("<Escape>", lambda e: self.destroy())
         self.bind("<Return>", lambda e: self._ok())
         self._show_thread()
         self._enable()
         _centre_on(self, parent)
+
+    def _set_defaults(self):
+        """Fill in the default stitches for this kind of object (nothing changes until
+        OK): what commercial designs use (see fill.py)."""
+        fill, outline, satin = self.defaults
+        spec = fill or FillSpec()
+        self.v_on.set(fill is not None and self.can_fill_shape)
+        self.v_same.set(spec.color is None)
+        self.v_angle.set(f"{spec.angle:g}")
+        self.v_spacing.set(f"{spec.spacing:g}")
+        self.v_len.set(f"{spec.stitch_len:g}")
+        self.v_underlay.set(spec.underlay)
+        self.v_pull.set(f"{spec.pull_comp:g}")
+        self.v_pattern.set(FILL_PATTERNS[spec.pattern])
+        self.v_psize.set(f"{spec.pattern_size:g}")
+        self.v_outline.set(outline)
+        style = satin.style if satin else "run"
+        self.v_style.set(style)
+        self._style_was = style
+        w, sp, _ = STYLE_DEFAULTS.get(style, STYLE_DEFAULTS["satin"])
+        self.v_width.set(f"{satin.width if satin else w:g}")
+        self.v_ospacing.set(f"{satin.spacing if satin else sp:g}")
+        self._enable()
+        self.info.configure(text="Default stitches filled in: press OK to use them.",
+                            foreground=OK_COLOUR)
 
     def _show_thread(self):
         t = thread_for_rgb(self.other_rgb)
@@ -693,7 +728,8 @@ class FillDialog(tk.Toplevel):
     STYLE_HINTS = {
         "run": "",
         "bean": "Spacing is the stitch length; each stitch is sewn three times.",
-        "satin": "Width 1–5 mm suits borders; spacing 0.3–0.5 mm covers solidly.",
+        "satin": "Width 1–5 mm suits borders; spacing 0.2 mm covers solidly, as commercial "
+                 "designs do (0.3–0.4 mm is lighter).",
         "zigzag": "An open zigzag: spacing 1–3 mm between points.",
         "blanket": "Width is the prong length; spacing is the gap between prongs. "
                    "Prongs point inwards.",
@@ -718,6 +754,12 @@ class FillDialog(tk.Toplevel):
         self._style_was = style
         self._enable()
 
+    PATTERN_HINTS = {
+        "satin": "Parts up to 6 mm wide (lettering, small details) are sewn as satin that "
+                 "follows the shape; wider parts get rows. Only a piece sewn all in rows gets "
+                 "the outline. Row spacing sets the satin's density too.",
+    }
+
     def _enable(self):
         state = "normal" if self.v_on.get() else "disabled"
         for w in self.widgets:
@@ -726,6 +768,8 @@ class FillDialog(tk.Toplevel):
             self.cb_pattern.configure(state="readonly")
             if self._pattern() not in ("diamond", "wave"):
                 self.e_psize.configure(state="disabled")
+        self.l_phint.configure(text=self.PATTERN_HINTS.get(self._pattern(), "")
+                               if self.v_on.get() else "")
         on = self.v_outline.get()
         for w in self.o_widgets:
             w.configure(state="normal" if on else "disabled")
@@ -772,7 +816,7 @@ class FillDialog(tk.Toplevel):
                 sp = self._num(self.v_ospacing, f"{name} spacing", lo, 6)
                 satin = SatinSpec(width=w, spacing=sp, underlay=under, style=style)
         except ValueError as e:
-            self.info.configure(text=str(e))
+            self.info.configure(text=str(e), foreground=ERROR_COLOUR)
             return
         self.result = {"fill": fill, "outline": self.v_outline.get(), "satin": satin}
         self.destroy()

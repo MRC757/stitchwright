@@ -32,7 +32,8 @@ def test_every_fill_pattern_covers_the_shape_with_sound_stitches(pattern):
         assert min(math.dist(corner, p) for p in pts) < 1.5
     lengths = [d for path in paths for d in steps(path)]
     assert min(lengths) >= 0.4 - 1e-9
-    assert max(lengths) <= 3.5 * (1 + 0.2) + 0.5            # a pattern line may lengthen a stitch
+    longest = FillSpec().stitch_len * (1 + 0.2) + 0.5      # a pattern line may lengthen a stitch
+    assert max(lengths) <= longest
 
 
 def test_diamond_and_wave_drops_line_up_along_the_pattern():

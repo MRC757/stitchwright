@@ -17,13 +17,13 @@ import math
 from dataclasses import dataclass, field, replace
 
 from .convert import ConversionError, Plan, outside_hoop, plan_design
-from .fill import FillSpec, SatinSpec, can_fill
+from .fill import BORDER, TEXT_BORDER, FillSpec, SatinSpec, can_fill
 from .geometry import IDENTITY, Affine, apply, bounds, chain, rotate, scale, translate
 from .palette import nearest_brother
 from .project import Project
 from .stitching import Settings
 from .svg_import import Design, DesignObject, Polyline
-from .text import TextSpec, text_polylines
+from .text import TextSpec, is_single_line, text_polylines
 
 RGB = tuple[int, int, int]
 UNDO_LIMIT = 100
@@ -189,6 +189,7 @@ class Document:
         self.svg_path = path
         for o in design.objects:
             (self.text_objs if o.obj_id in design.texts else self.base_objs)[o.obj_id] = o
+            self._own_stitches(o, o.obj_id)
         self.texts.update(design.texts)
         self.order_ids = [o.obj_id for o in design.objects]
         self.warnings = list(design.warnings)
@@ -227,10 +228,21 @@ class Document:
             index += 1
             self.order_ids.append(nid)
             self.mats[nid] = self.home[nid] = m
+            self._own_stitches(o, nid)
             if fills and o.obj_id in fills:
                 self.fills[nid] = fills[o.obj_id]
             new_ids.append(nid)
         return new_ids
+
+    def _own_stitches(self, o: DesignObject, oid: str):
+        """Take the stitches a loaded object comes with (an SVG's lettering is filled
+        with satin, for one) as its starting choices."""
+        if o.fill is not None:
+            self.fills[oid] = o.fill
+        if o.satin is not None:
+            self.satins[oid] = o.satin
+        if not o.outline:
+            self.no_outline.add(oid)
 
     def add_traced(self, objects, fill: bool) -> list[str]:
         """Add a traced picture's objects; filled (without outlines) if asked."""
@@ -288,6 +300,24 @@ class Document:
                 self.satins[i] = satin
         return [i for i in ids if i not in fillable] if fill is not None else []
 
+    def default_stitches(self, oid: str) -> tuple[FillSpec | None, bool, SatinSpec | None]:
+        """The default stitches for an object, as commercial designs sew such things:
+        (fill or None, outline on, outline style or None for a run stitch). Lettering
+        in an outline font: satin, with a narrow satin border where a letter is too bold
+        for satin; single-line lettering and open lines: a run stitch; a traced
+        picture's shapes: filled, without outlines; other closed shapes: filled (satin
+        where narrow, rows where wide) with a satin border."""
+        o = self.obj(oid)
+        if oid in self.texts:
+            if not is_single_line(self.texts[oid]) and can_fill(o.polylines):
+                return FillSpec(), True, TEXT_BORDER
+            return None, True, None
+        if not can_fill(o.polylines):
+            return None, True, None
+        if o.kind == "Picture":
+            return FillSpec(), False, None
+        return FillSpec(), True, BORDER
+
     def placed_fill(self, oid: str) -> FillSpec | None:
         """The object's fill with its row angle turned by the object's own rotation,
         so the rows keep their direction relative to the shape."""
@@ -310,6 +340,11 @@ class Document:
         self.no_outline.clear()
         self.color_order = []
         self.mats = dict(self.home)
+        for oid in self.order_ids:                # each object's own starting stitches
+            o = self.obj(oid)
+            self._own_stitches(o, oid)
+            if oid in self.texts and o.fill is None:
+                self._text_stitches(oid, None)
 
     # ------------------------------------------------------------------ delete, copy, paste
     def _forget(self, i: str):
@@ -565,7 +600,25 @@ class Document:
         self.order_ids.append(oid)
         self.mats[oid] = self.home[oid] = IDENTITY
         self.last_text = spec
+        self._text_stitches(oid, None)
         return oid, missing
+
+    def _text_stitches(self, oid: str, old: TextSpec | None):
+        """Lettering's default stitches (see default_stitches), for new text (old None)
+        and when an edit changes the kind of font: other choices are left alone, but a
+        single-line font can't be filled, and drops the narrow border lettering gets."""
+        single = is_single_line(self.texts[oid])
+        if old is not None and is_single_line(old) == single:
+            return
+        fill, _, satin = self.default_stitches(oid)
+        if fill is not None:
+            self.fills[oid] = fill
+            self.satins[oid] = satin
+            self.no_outline.discard(oid)
+        else:
+            self.fills.pop(oid, None)
+            if self.satins.get(oid) == TEXT_BORDER:
+                self.satins.pop(oid)
 
     def edit_text(self, oid: str, spec: TextSpec) -> str:
         """Change a text object's words or style; it stays where it is. Returns the
@@ -573,6 +626,7 @@ class Document:
         polys, missing = self._letters(spec)
         self.push_undo()
         o = self.text_objs[oid]
+        old_spec = self.texts[oid]
         old = [q for pl in o.polylines for q in pl.points]
         if old:                       # SVG text isn't centred on its own origin: keep its centre
             ob = bounds(old)
@@ -582,6 +636,7 @@ class Document:
                                            color=o.source_color, fill_rule=o.fill_rule)
         self.texts[oid] = spec
         self.last_text = spec
+        self._text_stitches(oid, old_spec)
         return missing
 
     # ------------------------------------------------------------------ sewing order

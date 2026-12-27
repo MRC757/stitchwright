@@ -220,4 +220,8 @@ def _text_object(el, idx, seen_ids, all_ids, texts, warnings):
         return None
     obj_id = _unique_id(el.id or f"text{idx}", el.id, seen_ids, all_ids)
     texts[obj_id] = spec
-    return DesignObject(idx, obj_id, "Text", color, polys, color=color)
+    obj = DesignObject(idx, obj_id, "Text", color, polys, color=color)
+    from .fill import TEXT_BORDER, FillSpec, can_fill
+    if can_fill(polys):          # lettering in satin, as commercial designs sew it (fill.py)
+        obj.fill, obj.satin = FillSpec(), TEXT_BORDER
+    return obj

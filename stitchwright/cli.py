@@ -40,16 +40,19 @@ def _satins(items: list[str] | None) -> dict[str, float]:
     return out
 
 
-def _outlines(items: list[str] | None) -> dict[str, SatinSpec]:
-    """--outline OBJECT=STYLE[:WIDTH] items."""
-    out: dict[str, SatinSpec] = {}
-    styles = ", ".join(OUTLINE_STYLES)
+def _outlines(items: list[str] | None) -> dict[str, SatinSpec | str]:
+    """--outline OBJECT=STYLE[:WIDTH] items ("run": a plain run stitch)."""
+    out: dict[str, SatinSpec | str] = {}
+    styles = ", ".join(["run", *OUTLINE_STYLES])
     for it in items or []:
         k, _, v = it.partition("=")
         style, _, width = v.strip().lower().partition(":")
-        if not k.strip() or style not in OUTLINE_STYLES:
+        if not k.strip() or style not in ("run", *OUTLINE_STYLES):
             raise SystemExit(f"--outline expects OBJECT=STYLE or OBJECT=STYLE:WIDTH, with STYLE "
                              f"one of {styles}; got {it!r}")
+        if style == "run":
+            out[k.strip()] = "run"
+            continue
         try:
             out[k.strip()] = outline_spec(style, float(width) if width.strip() else None)
         except ValueError:
@@ -97,19 +100,22 @@ def main(argv: list[str] | None = None) -> int:
                    help="change every object of one source colour; repeatable")
     p.add_argument("--skip", action="append", metavar="OBJECT", help="leave an object out; repeatable")
     p.add_argument("--fill", action="append", metavar="OBJECT[=COLOUR]",
-                   help="fill a closed shape (in COLOUR, else its own thread); repeatable")
+                   help="fill a closed shape (in COLOUR, else its own thread), bordered with a "
+                        "2 mm satin column unless --outline or --no-outline says otherwise; "
+                        "repeatable")
     p.add_argument("--no-outline", action="append", metavar="OBJECT",
                    help="don't sew this object's outline (e.g. a filled shape); repeatable")
     p.add_argument("--fill-angle", type=float, default=None,
                    help="fill row angle in degrees (default 45; 0 for diamond and wave patterns)")
-    p.add_argument("--fill-pattern", choices=list(FILL_PATTERNS), default="rows",
-                   help="fill pattern: rows (default), contour (follows the outline), diamond, "
-                        "wave or crosshatch")
+    p.add_argument("--fill-pattern", choices=list(FILL_PATTERNS), default="satin",
+                   help="fill pattern: satin (default: parts up to 6 mm wide as satin that "
+                        "follows the shape, wider parts as rows), rows, contour (follows the "
+                        "outline), diamond, wave or crosshatch")
     p.add_argument("--pattern-size", type=float, default=5.0,
                    help="size of the diamonds or waves in mm (default 5)")
     p.add_argument("--fill-spacing", type=float, default=0.2,
                    help="mm between fill rows, smaller is denser (default 0.2)")
-    p.add_argument("--fill-stitch", type=float, default=3.5, help="fill stitch length in mm (default 3.5)")
+    p.add_argument("--fill-stitch", type=float, default=4.0, help="fill stitch length in mm (default 4)")
     p.add_argument("--no-underlay", action="store_true", help="fills without underlay")
     p.add_argument("--pull-comp", type=float, default=0.2,
                    help="mm added to each end of fill rows (default 0.2)")
@@ -118,8 +124,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--satin", action="append", metavar="OBJECT[=WIDTH]",
                    help="sew this outline as a satin column, WIDTH mm (default 2); repeatable")
     p.add_argument("--outline", action="append", metavar="OBJECT=STYLE[:WIDTH]",
-                   help="sew this outline as bean, satin, zigzag or blanket stitch (WIDTH: the "
-                        "column width or blanket prong length in mm); repeatable")
+                   help="sew this outline as run, bean, satin, zigzag or blanket stitch (WIDTH: "
+                        "the column width or blanket prong length in mm); repeatable")
     p.add_argument("--svg-dpi", type=float, metavar="DPI",
                    help="the SVG's own px per inch, e.g. 72 for Illustrator exports (default 96)")
     p.add_argument("--speed", type=int, default=650,

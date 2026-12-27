@@ -13,9 +13,9 @@ import math
 from dataclasses import dataclass, field, replace
 from itertools import combinations
 
-from .fill import closed_rings, fill_paths, outline_path
+from .fill import closed_rings, fill_paths, outline_path, ring_indices
 from .geometry import resample, simplify
-from .svg_import import DesignObject, Point
+from .svg_import import DesignObject, Point, Polyline
 
 RGB = tuple[int, int, int]
 
@@ -105,10 +105,23 @@ def _overlap(a, b) -> bool:
     return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
 
 
-def _fill_runs(obj: DesignObject, s: Settings, cutouts=None) -> list[Run]:
+def _fill_runs(obj: DesignObject, s: Settings, cutouts=None, info=None) -> list[Run]:
     paths = fill_paths(obj.polylines, obj.fill, s.min_stitch, cutouts, hidden=obj.outline,
-                       rule=obj.fill_rule)
+                       rule=obj.fill_rule, info=info)
     return [Run(p, False, obj.obj_id, kind="fill") for p in paths if len(p) >= 2]
+
+
+def _bordered(obj: DesignObject, info: dict) -> DesignObject:
+    """The object with only the outlines that get sewn on top of a satin-pattern fill:
+    the edges of its parts filled with rows (too wide for satin), plus any open lines.
+    The parts sewn as satin need no border: their own stitches end on the edge."""
+    border = info.get("border")
+    if border is None:
+        return obj
+    closed = set(ring_indices(obj.polylines))
+    keep = [pl for i, pl in enumerate(obj.polylines) if i not in closed]
+    keep += [Polyline(list(pts), is_ring) for pts, is_ring in border]
+    return replace(obj, polylines=keep)
 
 
 def _satin_runs(obj: DesignObject, s: Settings) -> list[Run]:
@@ -169,6 +182,7 @@ def plan_blocks(objects: list[DesignObject], s: Settings) -> list[ColorBlock]:
             if runs:
                 parts.append((obj.color, [runs], 1))
             continue
+        border = obj
         if obj.fill is not None:
             cut = None
             if s.knockout:
@@ -176,14 +190,17 @@ def plan_blocks(objects: list[DesignObject], s: Settings) -> list[ColorBlock]:
                 box = _bbox(mine) if mine else None
                 cut = [(rings, rule) for j, rings, b, rule in filled
                        if j > idx and box and _overlap(box, b)]
-            runs = _fill_runs(obj, s, cut)
+            info: dict = {}
+            runs = _fill_runs(obj, s, cut, info)
             if runs:
                 parts.append((obj.fill.color or obj.color, [runs], 0))
+            if obj.fill.pattern == "satin":
+                border = _bordered(obj, info)
         if obj.outline:
-            if obj.satin is not None:
-                units = [[r] for r in _satin_runs(obj, s)]
+            if border.satin is not None:
+                units = [[r] for r in _satin_runs(border, s)]
             else:
-                units = [[r] for r in _make_runs(obj, s)]
+                units = [[r] for r in _make_runs(border, s)]
             if units:
                 parts.append((obj.color, units, 1))
 

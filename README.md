@@ -5,8 +5,9 @@ design, choosing threads, filling shapes, lettering and previewing the stitches.
 
 Built for the **Brother PE540D** (100 × 100 mm / 4" × 4" hoop). It reads SVG artwork,
 pictures (PNG/JPEG) and existing embroidery files. It sews outlines (run, bean, satin, zigzag
-or blanket stitch) and filled areas (rows, contour, diamond, wave or criss-cross fill, with
-underlay). Designs can also be exported for other makes of
+or blanket stitch) and filled areas: satin that follows the shape for lettering and other
+narrow parts, as commercial designs sew them, and rows, contour, diamond, wave or criss-cross
+fill, with underlay, for wider ones. Designs can also be exported for other makes of
 machine: DST (Tajima, read by most machines), EXP (Melco, Bernina), JEF (Janome), VP3
 (Pfaff, Husqvarna Viking) and XXX (Singer).
 
@@ -22,7 +23,9 @@ Stitchwright was called *svg2pes* before version 0.2.1.
   installed font.
 - Pictures (PNG, JPEG, BMP, GIF), reduced to a few thread colours and traced into shapes.
 - Existing embroidery files (PES, DST, JEF, EXP, VP3), to view, simulate, move and recolour.
-  Files that carry no colours (DST, EXP) get distinct placeholder threads.
+  Files that carry no colours (DST, EXP) get distinct placeholder threads. PES files from
+  Brother's own software (PE-Design, the Artspira app) come in with their real thread
+  colours.
 - Illustrator's 72 dpi SVG exports are recognised and can be scaled to their intended size.
 
 **Threads**
@@ -37,18 +40,35 @@ Stitchwright was called *svg2pes* before version 0.2.1.
   three stitches along the line (1.0 mm out, 0.6 mm back, 1.0 mm on) so that no two needle
   drops share a hole.
 - Satin columns for borders, of any width from 0.5 to 8 mm, with a centre-walk underlay.
+  Needle drops are 0.4 mm apart along each edge, as in commercial designs.
 - More outline styles: **bean** (each stitch sewn three times, a bold line), **zigzag** (an
   open zigzag) and **blanket** (an E-stitch with prongs pointing into the shape, for appliqué
   edges).
-- Fill patterns: **rows** (tatami, the default), **contour** (rings that follow the outline,
+- **Satin fill** (the default): parts of a shape up to 6 mm wide, such as lettering,
+  dashes and small details, are sewn as satin columns whose stitches go from edge to edge
+  and turn with the shape. Each stroke is sewn out and back (a centre-walk underlay out,
+  the satin back over it), so a letter sews without jumps. Where strokes meet, the one
+  going through is sewn whole and the others stop just inside its edge, so joins aren't
+  sewn twice over; no needle drop reuses a hole; stroke ends are covered square, and hairlines are sewn at least 0.8 mm wide (shorter
+  satin stitches wear the thread). Wider parts are filled with rows: a letter with thick
+  stems and thin strokes (Broadway, Bodoni, a serif font set large) gets rows in its stems
+  and satin in its thin strokes, overlapping where they meet. Its satin is sewn first and
+  its rows last, over the runs between its parts, so the letter needs no jumps.
+- Other fill patterns: **rows** (tatami), **contour** (rings that follow the outline,
   spiralling inwards; good for round shapes and curls), **diamonds** and **waves** (rows
   whose needle drops line up into the pattern, so it shows in the fill's texture) and
   **criss-cross** (two layers of rows at right angles).
 - Fill (tatami) for closed shapes:
-  - you choose the angle, density and stitch length
+  - you choose the angle, density and stitch length (0.2 mm rows and 4 mm stitches by
+    default, as commercial designs use)
   - underlay and pull compensation help it lie flat
-  - fill hidden under shapes stacked on top is cut out (the fill below still runs 0.4 mm
-    under the shape on top, so no fabric shows between them)
+  - a filled shape gets a 2 mm satin border by default, and the fill runs under it (to its
+    middle and a little beyond), so fabric pulled in by the stitches doesn't open a gap
+    between fill and border. Commercial designs do the same. Parts sewn in satin need no
+    border, and a letter mixing satin and rows gets none.
+  - fill hidden under shapes stacked on top is cut out (the fill below still runs 1 mm
+    under the shape on top, so no fabric shows between them; under details narrower than
+    2 mm it isn't cut at all)
   - separate pieces are joined by travel stitches instead of jumps (sewn like a run stitch
     along the edge, under the outline). After each piece the nearest piece that can be
     reached along the edge is sewn next, so a winding shape such as script lettering needs
@@ -63,8 +83,9 @@ Stitchwright was called *svg2pes* before version 0.2.1.
 - Move, resize, rotate, flip, align and space objects, by dragging in the preview or by
   typing numbers.
 - Copy, paste, duplicate, delete, group and ungroup, with undo and redo for everything.
-- Text in any installed font, or in built-in single-line fonts that stay clean at small
-  sizes. Text can be bent along an arc or laid out as a three-letter monogram.
+- Text in any installed font, sewn as satin lettering, or in built-in single-line fonts
+  that stay clean at small sizes. Text can be bent along an arc or laid out as a
+  three-letter monogram.
 - Project files (`.stitchwright`) save the whole layout so you can come back to it.
 - Hoop presets and a millimetres/inches switch.
 
@@ -190,13 +211,24 @@ will be sewn in.
   - **Fill:** on or off; the thread (the outline's, or another); the row angle (it turns
     with the object); row spacing (0.2 mm by default, which covers the fabric solidly;
     larger is lighter); stitch length; pull compensation; underlay; and the **pattern**:
-    rows, contour, diamonds, waves or criss-cross. Diamonds and waves have a pattern size
-    and are drawn across the rows, so choosing one sets the angle to 0° (upright diamonds)
-    if it was 45°.
+    satin (the default: satin where the shape is up to 6 mm wide, rows where it is wider;
+    the row spacing sets the satin's density too), rows, contour, diamonds, waves or
+    criss-cross. Diamonds and waves have a pattern size and are drawn across the rows, so
+    choosing one sets the angle to 0° (upright diamonds) if it was 45°.
   - **Outline:** on or off; run stitch, bean (triple run), satin column, zigzag or blanket.
-    Width is the column width (satin, zigzag) or the prong length (blanket); spacing is the
-    distance between needle points (satin, zigzag), between prongs (blanket) or the stitch
-    length (bean). Choosing a style fills in its usual settings.
+    A shape filled for the first time is offered a 2 mm satin border. On a satin-pattern
+    fill the outline is sewn only around pieces filled all in rows (satin ends on the edge
+    by itself, and a letter mixing satin and rows has no border, as in commercial
+    lettering). Width is the column
+    width (satin, zigzag) or the prong length (blanket); spacing is the distance between
+    needle points (satin, zigzag), between prongs (blanket) or the stitch length (bean).
+    Choosing a style fills in its usual settings.
+  - New text starts as satin lettering (with a 1.5 mm satin border for any letter too
+    bold for satin anywhere); text in a single-line font is sewn as a run stitch.
+  - **Set to defaults** fills in the default stitches for that kind of object: satin
+    lettering for text, a filled shape with a 2 mm satin border, a traced picture's shape
+    filled without an outline, a run stitch for lines and single-line text. Nothing changes
+    until you press OK. Use it to bring objects from older projects up to the new defaults.
   - Only closed shapes can be filled.
 - **Sew / skip** (Space) leaves objects out without deleting them.
 
@@ -277,15 +309,15 @@ The preview is drawn from the stitches that will be saved, not from the artwork.
 | `--set OBJECT=COLOUR` | colour of one object, by SVG id or by its number from `list` |
 | `--map OLD=NEW` | recolour every object that uses one SVG colour |
 | `--skip OBJECT` | leave an object out |
-| `--fill OBJECT[=COLOUR]` | fill a closed shape, in COLOUR or else its own thread |
+| `--fill OBJECT[=COLOUR]` | fill a closed shape, in COLOUR or else its own thread, with a 2 mm satin border unless `--outline` or `--no-outline` says otherwise |
 | `--no-outline OBJECT` | don't sew the outline (for a fill without a border) |
 | `--satin OBJECT[=WIDTH]` | sew the outline as a satin column, WIDTH mm (default 2) |
-| `--outline OBJECT=STYLE[:WIDTH]` | sew the outline as `bean`, `satin`, `zigzag` or `blanket` (WIDTH: column width or prong length) |
-| `--fill-pattern NAME` | `rows` (default), `contour`, `diamond`, `wave` or `crosshatch` |
+| `--outline OBJECT=STYLE[:WIDTH]` | sew the outline as `run`, `bean`, `satin`, `zigzag` or `blanket` (WIDTH: column width or prong length) |
+| `--fill-pattern NAME` | `satin` (default: satin up to 6 mm wide, rows where wider), `rows`, `contour`, `diamond`, `wave` or `crosshatch` |
 | `--pattern-size MM` | size of the diamonds or waves (default 5) |
 | `--fill-angle DEG` | direction of the fill rows (default 45; 0 for diamond and wave) |
 | `--fill-spacing MM` | distance between fill rows; smaller is denser (default 0.2) |
-| `--fill-stitch MM` | fill stitch length (default 3.5) |
+| `--fill-stitch MM` | fill stitch length (default 4) |
 | `--pull-comp MM` | added to each end of a fill row (default 0.2) |
 | `--no-underlay` | fills without underlay |
 | `--no-cutout` | don't cut fills out under filled shapes stacked above |
@@ -332,23 +364,29 @@ font, fill with underlay and run-stitch outline, the 0.2.3 tie and travel stitch
 cleanly; and filled shapes with lettering, saved by 0.2.4 with the file starting at the
 design's top-left corner, are placed correctly and sew whole; and a winding filled monogram
 sewn with 0.2.6's fill order needs only a few jumps to snip. The 0.2 mm fill spacing (new in
-0.2.4), the 0.4 mm overlap under stacked shapes, satin, imported pictures and the DST, EXP,
-JEF, VP3 and XXX exports are tested in code and in the preview, but have not been sewn yet.
-Sew a test piece before using them on a real project.
+0.2.4), satin lettering and the satin fill, satin borders, the 1 mm overlap under stacked
+shapes, imported pictures and the DST, EXP, JEF, VP3 and XXX exports are tested in code and
+in the preview, but have not been sewn yet. Sew a test piece before using them on a real
+project.
 
 ## Limitations
 
-- **Satin** works best at 1.5 mm or wider on gentle curves. On very tight curves (smaller than
-  the column is wide) it fans out. For small script lettering, use a single-line font with run
-  stitch.
-- **Fills:** very thin areas fill poorly; give them a satin outline instead. A **contour
-  fill** suits round shapes, curls and thick strokes. On script with hairline strokes (such as
-  Edwardian Script) its rings break up into many separate pieces, so it needs several times as
-  many jumps as rows; use rows there. There is no radial fill.
+- **Satin outlines** (a column of one width along a line) work best at 1.5 mm or wider on
+  gentle curves. On very tight curves (smaller than the column is wide) they fan out. The
+  satin fill copes with tight curves and corners itself.
+- **Satin fill:** a shape is sewn as satin only where it is at most 6 mm wide; wider parts
+  get rows. Hairlines come out at least 0.8 mm wide. Each letter ends with a small
+  tie-off on top of its satin. In rows with no
+  border on top (a letter mixing rows and satin, or a fill with its outline off), the
+  travel between the rows' pieces can show as a fine line in the rows.
+- **Fills:** a **contour fill** suits round shapes, curls and thick strokes. On script with
+  hairline strokes (such as Edwardian Script) its rings break up into many separate pieces, so
+  it needs several times as many jumps as rows; use satin or rows there. There is no radial
+  fill.
 - **Textured fills** (diamonds, waves) show their pattern only in the texture of the needle
   holes, so it is subtle; it shows more at wider row spacing.
 - **Overlapping fills:** the area under an upper fill is cut out of the fill below it (less a
-  0.4 mm overlap), but shapes that are only outlined don't cut anything out.
+  1 mm overlap), but shapes that are only outlined don't cut anything out.
 - **Imported stitches** (from PES, DST and other embroidery files) are sewn point for point.
   Resizing them changes how far apart the stitches are, not how many there are; you get a
   warning beyond 80–120%, and for any stitch longer than 12 mm.
@@ -407,7 +445,8 @@ Finished items are ticked.
 - [x] **Smarter sewing order:** move colour stops earlier or later, or use the automatic
       order with the fewest colour changes.
 - [x] **Fill angle follows rotation.**
-- [ ] **Satin lettering:** satin columns that follow the shape of outline-font letters.
+- [x] **Satin lettering:** satin columns that follow the shape of outline-font letters (and
+      of any narrow shape).
 - [x] **Contour fills** that follow a shape's outline, and **diamond, wave and criss-cross**
   textured fills.
 - [x] **Bean, zigzag and blanket** outlines.
@@ -462,10 +501,11 @@ Finished items are ticked.
 | --- | --- |
 | `stitchwright/svg_import.py` | reads SVG into objects made of polylines, in mm (shapes and text) |
 | `stitchwright/image_import.py` | traces pictures into thread-colour shapes |
-| `stitchwright/pes_import.py` | reads existing embroidery files as objects of exact stitches |
+| `stitchwright/pes_import.py` | reads existing embroidery files as objects of exact stitches (and PES thread colours, whichever way they are stored) |
 | `stitchwright/palette.py` | the 61 Brother threads and colour parsing |
 | `stitchwright/fill.py` | fill (rows, diamond, wave and criss-cross patterns, underlay, pull compensation, cut-outs, travel) and outline styles (satin, bean, zigzag, blanket) |
 | `stitchwright/contour.py` | contour fill: rings that follow a shape's outline |
+| `stitchwright/satin_fill.py` | satin fill: narrow shapes and lettering as satin columns that follow the shape |
 | `stitchwright/stitching.py` | run stitches, tie stitches, colour blocks and sewing order |
 | `stitchwright/convert.py` | sizing, colour choices, stitch planning, time estimate, writing PES and other machines' files |
 | `stitchwright/text.py` | text with installed and single-line fonts, arcs, monograms |

@@ -22,7 +22,9 @@ SAMPLE = os.path.join(ROOT, "samples", "sample.svg")
 FILLED = ["badge", "sun", "star"]
 
 CASES = {
-    "rows": Choices(fills={k: None for k in FILLED}, satins={"letterF": 2.0}),
+    "rows": Choices(fills={k: None for k in FILLED}, fill_spec=FillSpec(pattern="rows"),
+                    satins={"letterF": 2.0}),
+    "satin": Choices(fills={k: None for k in FILLED}, satins={"letterF": 2.0}),  # the defaults
     "contour": Choices(fills={k: None for k in FILLED}, fill_spec=FillSpec(pattern="contour")),
     "diamond": Choices(fills={k: None for k in FILLED},
                        fill_spec=FillSpec(pattern="diamond", angle=30),
