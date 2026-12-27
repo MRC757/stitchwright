@@ -46,14 +46,11 @@ Stitchwright was called *svg2pes* before version 0.2.1.
   edges).
 - **Satin fill** (the default): parts of a shape up to 6 mm wide, such as lettering,
   dashes and small details, are sewn as satin columns whose stitches go from edge to edge
-  and turn with the shape. Each stroke is sewn out and back (a centre-walk underlay out,
-  the satin back over it), so a letter sews without jumps. Where strokes meet, the one
-  going through is sewn whole and the others stop just inside its edge, so joins aren't
-  sewn twice over; no needle drop reuses a hole; stroke ends are covered square, and hairlines are sewn at least 0.8 mm wide (shorter
-  satin stitches wear the thread). Wider parts are filled with rows: a letter with thick
-  stems and thin strokes (Broadway, Bodoni, a serif font set large) gets rows in its stems
-  and satin in its thin strokes, overlapping where they meet. Its satin is sewn first and
-  its rows last, over the runs between its parts, so the letter needs no jumps.
+  and turn with the shape; wider parts are filled with rows. Each stroke is sewn out and
+  back (a centre-walk underlay out, the satin back over it), so a letter in one piece sews
+  without jumps. Joins between strokes are sewn once, and a letter with thick stems and
+  thin strokes gets rows in its stems and satin in its strokes. What each kind of font
+  needs, and what Stitchwright does about it: [Fonts and lettering](#fonts-and-lettering).
 - Other fill patterns: **rows** (tatami), **contour** (rings that follow the outline,
   spiralling inwards; good for round shapes and curls), **diamonds** and **waves** (rows
   whose needle drops line up into the pattern, so it shows in the fill's texture) and
@@ -363,11 +360,104 @@ and devices (FAT)*).
 font, fill with underlay and run-stitch outline, the 0.2.3 tie and travel stitches) sews
 cleanly; and filled shapes with lettering, saved by 0.2.4 with the file starting at the
 design's top-left corner, are placed correctly and sew whole; and a winding filled monogram
-sewn with 0.2.6's fill order needs only a few jumps to snip. The 0.2 mm fill spacing (new in
-0.2.4), satin lettering and the satin fill, satin borders, the 1 mm overlap under stacked
-shapes, imported pictures and the DST, EXP, JEF, VP3 and XXX exports are tested in code and
-in the preview, but have not been sewn yet. Sew a test piece before using them on a real
-project.
+sewn with 0.2.6's fill order needs only a few jumps to snip. Satin lettering as 0.4.0 sews
+it, in Broadway (rows in the stems, satin in the hairlines) and in Brush Script (joins sewn
+once), sews well; the two sew-outs before it found the problems described under
+[Fonts and lettering](#fonts-and-lettering). The 0.2 mm fill spacing (new in 0.2.4), satin
+borders, the 1 mm overlap under stacked shapes, imported pictures and the DST, EXP, JEF, VP3
+and XXX exports are tested in code and in the preview, but have not been sewn yet. Sew a test
+piece before using them on a real project.
+
+## Fonts and lettering
+
+Outline fonts (the TrueType and OpenType fonts on the computer) are drawn for print, not for
+thread: their strokes join and cross, thin down to hairlines and end in points. Below is what
+went wrong when such lettering was sewn, much of it found by sewing test words on a PE540D,
+and what Stitchwright does about it now. None of it needs a setting changed.
+
+New text, and text in an SVG, gets all of it. Text in a project saved before 0.4.0 keeps the
+stitches it was saved with: select it, choose *Fill / outline…*, press **Set to defaults**,
+then OK. The satin lettering below came out of two test sew-outs, in Broadway and in Brush
+Script, and a third with all of it in place sewed well on the PE540D. Other fonts haven't been
+sewn yet, so sew a test word on scrap fabric before a real project.
+
+### Satin lettering (0.4.0)
+
+- **Fabric showing between the fill and the outline.** Up to 0.3.0, filled text was sewn as
+  rows inside a run-stitch outline. The fill did reach the outline, but stitches pull the
+  fabric in as they are sewn, and a run stitch overlaps the fill by only about 0.35 mm, so a
+  gap opened between them. Text is now sewn as satin lettering: each stroke is a satin column
+  whose stitches go from one edge of the letter to the other and turn with it, so there is no
+  separate outline to pull away from. A letter whose strokes are all wider than 6 mm (too
+  wide for satin) is filled with rows and gets a 1.5 mm satin border, and the rows run under
+  the border to its middle and beyond, as in commercial designs.
+- **Thick-and-thin fonts (Broadway, Bodoni, any serif font set large).** Satin stitches much
+  longer than 6 mm lie loose and snag, so thick stems need rows, but rows can't cover a
+  hairline. In a Broadway test word 20 mm tall the stems were about 9 mm wide, so each whole
+  letter was filled with rows: its hairlines came out as hollow ladders, and the travel
+  between the row pieces came out beside them as stray threads. Now such a letter gets rows
+  in its thick stems and satin in its thin strokes, overlapping where they meet (the satin
+  starts 0.6 mm inside the rows, and the rows run 0.3 mm onto the satin). The pointed end of
+  a thick stroke, such as the top of an M, is sewn in rows with its stem, not as a fan of
+  satin. The satin is sewn first and the rows last, so the runs from one part of the letter
+  to the next go through the stems and the rows cover them, and the letter needs no jumps.
+  It gets no border, as in commercial lettering: a border would come in pieces, each a jump
+  to snip. And in any fill without a border, travel runs 0.3 mm inside the fill, out of
+  sight; where the shape is thinner than that, it now stays on the edge instead of coming
+  out beside it.
+- **Lumps where strokes join (script fonts such as Brush Script and Edwardian Script).** In a
+  Brush Script test word, each stroke's satin ran right through the joins, so a three-way
+  join was sewn three times over, sharp corners overlapped completely, and the needle went
+  down in the same few holes up to 8 times: thick, hard lumps. Now the stroke that carries on
+  through a join is sewn whole and the others stop 0.4 mm inside its edge, just enough
+  overlap to leave no gap; corners join the same way. A needle drop that would reuse a hole
+  moves a little along the edge, and on the inside of tight curves every other stitch stops
+  short. Any spot left bare between strokes that is wider than 0.3 mm gets a few stitches of
+  its own. In that test word the most stitches over one spot fell from 33 to 13, and the
+  needle holes used more than once from 128 to 6.
+- **Hairlines.** Satin stitches much shorter than 0.8 mm come in runs that wear the thread, so
+  strokes thinner than that are sewn 0.8 mm wide. Very fine hairlines come out a little
+  bolder than drawn.
+- **Curves, corners, stroke ends and dots.** On curves the stitches are closer together, so
+  the outside of the curve stays covered. A stroke that turns a sharp corner is split there
+  into two columns that overlap like a mitre. At a stroke's free end the stitches keep their
+  direction right to the edge, so the end is covered square (or round, if it is drawn round)
+  instead of fanning out. Dots, such as those on i and j, are sewn straight across.
+
+### Earlier fixes
+
+- **Thread shredding at the start of filled lettering** (0.2.3; sewn on the PE540D, and it
+  sews cleanly). The travel stitches between a fill's pieces followed the font's outline
+  point for point, a point every 0.2 mm or so, and each tie went back and forth in the same
+  two holes. Travel is now stitched like a run stitch (2.5 mm, shorter on curves, never under
+  0.4 mm), and a tie is 1.0 mm out, 0.6 mm back and 1.0 mm on, so no two needle drops share a
+  hole. A PES file made by 0.2.2 or earlier still has the tiny stitches: make it again from
+  the artwork or the project (an opened PES keeps its stitches as they are).
+- **Many jumps in script lettering** (0.2.6; sewn on the PE540D). The PE540D has no thread
+  cutter, so every jump is a thread to snip by hand. A script fill is cut into many pieces,
+  which used to be sewn top to bottom with a jump between most of them. Now the nearest
+  piece that can be reached along the edge is sewn next: a script "MB" in Edwardian Script
+  went from 64 jumps to 10. Satin lettering goes further: each stroke is sewn out (a centre
+  walk, which is also the underlay) and back (the satin over it), so a letter in one piece
+  needs no jumps. The threads between letters that don't touch are still there to snip.
+- **Holes where a letter's parts overlap** (0.2.3). Some fonts, such as Bahnschrift, draw a
+  letter as overlapping pieces, and the overlaps were left unsewn. They are filled now, as
+  the font means them; real holes, such as the middle of an "o", stay empty.
+- **A font that isn't installed** (0.3.0). When a project or an SVG names a font this
+  computer doesn't have (Windows fonts on Ubuntu, for example), Stitchwright uses one with
+  the same letter widths, such as Liberation Sans for Arial, or else a close look-alike, so
+  the text keeps its size, and the window says which font it used (see *Fonts* under
+  [Ubuntu](#ubuntu-2204-or-later)). Fonts are listed by their real names ("DejaVu Sans Bold",
+  not the file name), including each font in a font collection and one chosen with
+  *Font file…*.
+
+### Choosing a font and size
+
+Fonts whose strokes are all under 6 mm wide at the size you sew them come out entirely in
+satin; wider strokes are filled with rows. Below about 8 mm (the height of the capitals),
+outline-font letters crowd together: use the **Single-line** fonts at the top of the font
+list, which sew each letter as one clean run-stitch line. Zoom into the preview to see how
+each letter will be sewn.
 
 ## Limitations
 
@@ -423,6 +513,13 @@ log when reporting a problem. It is in:
 
 **Ubuntu: text is in a different font from the SVG or the project.** That font isn't installed.
 The window names the font it used instead; see *Fonts* under [Ubuntu](#ubuntu-2204-or-later).
+
+**Lettering sews badly: fabric shows between the fill and the outline, hairlines barely show,
+or the thread shreds in the first stitches.** Text in a project saved before 0.4.0 keeps the
+stitches it was saved with: select it, choose *Fill / outline…*, press **Set to defaults**,
+then OK, and save the PES again from the project or the artwork (an opened PES keeps its
+stitches as they are). [Fonts and lettering](#fonts-and-lettering) explains what goes wrong
+with each kind of font and what Stitchwright does about it.
 
 **Part of the design sews squashed into a line at one side.** The design reached past the
 machine's sewing area. Check the hoop setting on the Stitching tab is 4 × 4 in (100 × 100 mm)
