@@ -21,7 +21,8 @@ How a narrow part is sewn:
   runs on to the edge and its stitches keep their direction, so the end is
   covered square instead of fanning out;
 - parts narrower than SATIN_MIN_MM are sewn that wide (shorter satin stitches
-  come in runs, which wear the thread);
+  come in runs, which wear the thread), and the thin strokes of a thick-and-thin
+  letter at least THIN_MIN_MM;
 - each branch is sewn out and back: a centre walk goes out (the underlay, which
   also carries the needle to the far end of the branch) and the satin comes back
   over it, branch inside branch, so a whole letter is sewn without a jump and the
@@ -62,6 +63,14 @@ SHORT_FRACTION = 0.55   # on the crowded inside of a bend, every other stitch st
 JOIN_OVERLAP_MM = 0.4   # where strokes meet, a branch's satin reaches this far under the other's
 SATIN_MIN_MM = 0.8      # narrower parts are sewn this wide: satin stitches much shorter than this
                         # come in runs that wear the thread (stroke ends still taper)
+# A thick-and-thin letter (Broadway) with stems of STEM_MM or more gets rows in the stems even
+# where they would fit satin, and its thin strokes are sewn first, at least THIN_MIN_MM wide.
+# Sewn as satin throughout, an 11 mm Broadway R on the PE540D had its 5 mm stem sewn between
+# the thin curve's centre walk and its satin: the stem pulled the fabric in, and the 0.8 mm
+# satin came down 2 mm beside the walk. Of four versions sewn side by side, this one was right.
+STEM_MM = 4.0
+THIN_MIN_MM = 1.3
+THIN_RATIO = 1 / 3      # strokes up to this much of the stem's width make it thick-and-thin
 _NEIGHBOURS = ((-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1))
 
 
@@ -704,7 +713,8 @@ class _Holes:
             self.cells.setdefault(self._key(p), []).append(p)
 
 
-def _satin(rungs, pull: float, spacing: float, holes: _Holes) -> list[Point]:
+def _satin(rungs, pull: float, spacing: float, holes: _Holes,
+           min_width: float = SATIN_MIN_MM) -> list[Point]:
     """Needle drops going to the two ends of successive rungs in turn. A drop that
     would land in an earlier hole (the inside of a tight bend, a join) is moved a
     little along the edge, or else in from it, until it is clear, or that rung is left
@@ -715,8 +725,8 @@ def _satin(rungs, pull: float, spacing: float, holes: _Holes) -> list[Point]:
     for c, nrm, tp, tm, edge_p, edge_m, end in rungs:
         side = len(out) % 2 if not out else (0 if _side(out[-1], c, nrm) < 0 else 1)
         tp, tm = tp + (pull if edge_p else 0.0), tm + (pull if edge_m else 0.0)
-        if not end and tp + tm < SATIN_MIN_MM:      # a hairline: sewn a little bolder
-            grow = (SATIN_MIN_MM - tp - tm) / 2
+        if not end and tp + tm < min_width:      # a hairline: sewn a little bolder
+            grow = (min_width - tp - tm) / 2
             tp, tm = tp + grow, tm + grow
         full = tp if side == 0 else -tm
         # the inside of a bend: drops crowd on that edge; every other one stops short
@@ -784,7 +794,7 @@ def _blob_column(grid: _Grid, cells, angle: float):
 
 
 def _sew_piece(grid: _Grid, cells, spec, min_len: float, here: Point | None,
-               prefer=None) -> list[Point]:
+               prefer=None, min_width: float = SATIN_MIN_MM) -> list[Point]:
     """The path for one narrow piece of the shape (see the module's notes). It starts
     and ends at a free end of its centre line: one where prefer(point) is true if there
     is one (where a thin stroke joins a letter's thick part), the nearest to `here`."""
@@ -847,7 +857,7 @@ def _sew_piece(grid: _Grid, cells, spec, min_len: float, here: Point | None,
             if back is not None:                       # satin back from v to its parent
                 col = cols[back]
                 rungs = col.rungs[::-1] if col.b == v else col.rungs
-                path += _satin(rungs, pull, spec.spacing, holes)
+                path += _satin(rungs, pull, spec.spacing, holes, min_width)
                 # and on from there: back to the junction's centre every time, the needle
                 # would go down in the same hole again and again (a lump; worn thread)
             continue
@@ -862,7 +872,7 @@ def _sew_piece(grid: _Grid, cells, spec, min_len: float, here: Point | None,
         u = col.b if forward else col.a
         if u in seen:                                  # a ring closes here: satin straight back
             rungs = col.rungs[::-1] if forward else col.rungs
-            path += _satin(rungs, pull, spec.spacing, holes)
+            path += _satin(rungs, pull, spec.spacing, holes, min_width)
         else:
             seen.add(u)
             stack.append((u, nxt))
@@ -971,8 +981,8 @@ def satin_fill(rings, spec, rule: str = "nonzero", min_len: float = 0.4,
                here: Point | None = None, rows=None):
     """Sew the shape the rings enclose, piece by piece (nearest first, from `here`):
     parts up to SATIN_MAX_MM wide as satin, wider parts as rows. A letter with thick
-    stems and thin strokes (Broadway, Bodoni, any serif font set large) gets rows in its
-    thick parts and satin in its thin ones, overlapping where they meet. Its satin is
+    stems (STEM_MM or more) and thin strokes (Broadway, Bodoni, any serif font set large)
+    gets rows in its thick parts and satin in its thin ones, overlapping where they meet. Its satin is
     sewn first, with the runs between its parts going through the thick parts, and the
     rows last, over those runs, so the letter needs no jumps and hides its travel.
     rows(rings, clip, travel, hidden): needle paths sewing the rings' area as rows, kept
@@ -1015,17 +1025,18 @@ def satin_fill(rings, spec, rule: str = "nonzero", min_len: float = 0.4,
                 votes[v] = votes.get(v, 0) + 1
         ring_piece.append(max(votes, key=votes.get) if votes else 0)
 
-    radius = SATIN_MAX_MM / 2
-    margin = int(math.ceil((radius + ROWS_INTO_SATIN_MM + spec.pull_comp) / px)) + 3
+    margin = int(math.ceil((SATIN_MAX_MM / 2 + ROWS_INTO_SATIN_MM + spec.pull_comp) / px)) + 3
     jobs = []                       # (box for ordering, kind, data)
     for lab in range(1, count + 1):
         rr, cc = np.nonzero(labels == lab)
         widest = 2 * (float(dist[rr, cc].max()) - px / 2)
-        if widest <= SATIN_MAX_MM:
+        if widest <= STEM_MM:
             jobs.append(("satin", lab, (rr, cc)))
             continue
-        # wide somewhere: what a disc SATIN_MAX_MM across can reach is thick (rows);
-        # the rest is thin (satin), apart from the corners a round disc can't reach
+        # wide somewhere: what a disc SATIN_MAX_MM across (STEM_MM if none fits) can reach is
+        # thick (rows); the rest is thin (satin), apart from corners a round disc can't reach
+        fits_satin = widest <= SATIN_MAX_MM
+        radius = (STEM_MM if fits_satin else SATIN_MAX_MM) / 2
         r0, r1 = max(rr.min() - margin, 0), min(rr.max() + margin + 1, h)
         c0, c1 = max(cc.min() - margin, 0), min(cc.max() + margin + 1, w)
         comp = labels[r0:r1, c0:c1] == lab
@@ -1033,14 +1044,18 @@ def satin_fill(rings, spec, rule: str = "nonzero", min_len: float = 0.4,
         thick = comp & (distance(~core, px, int(radius / px) + 3) <= radius + 1e-9)
         thin_labels, n_thin = label(comp & ~thick)
         to_thick = distance(~thick, px, int(SLIVER_MM / px) + 3)
-        strokes = []
+        strokes, broadest = [], 0.0
         for t in range(1, n_thin + 1):
             part = thin_labels == t
-            if float(to_thick[part].max()) < SLIVER_MM or \
-                    2 * (float(dist[r0:r1, c0:c1][part].max()) - px / 2) >= WEDGE_MM:
+            width = 2 * (float(dist[r0:r1, c0:c1][part].max()) - px / 2)
+            if float(to_thick[part].max()) < SLIVER_MM or width >= WEDGE_MM:
                 thick |= part              # a corner, or the point of a thick stroke
             else:
                 strokes.append(part)
+                broadest = max(broadest, width)
+        if fits_satin and not 0 < broadest <= THIN_RATIO * widest:
+            jobs.append(("satin", lab, (rr, cc)))      # strokes much of a width: all satin
+            continue
         mine = [rg for rg, lb in zip(rings, ring_piece) if lb == lab]
         ox, oy = x0 + c0 * px, y0 + r0 * px
         if not strokes:
@@ -1073,9 +1088,9 @@ def satin_fill(rings, spec, rule: str = "nonzero", min_len: float = 0.4,
         xs, ys = [p[0] for p in pts], [p[1] for p in pts]
         return (min(xs), min(ys), max(xs), max(ys))
 
-    def sew_satin(g_cells, pos, prefer=None):
+    def sew_satin(g_cells, pos, prefer=None, min_width=SATIN_MIN_MM):
         g, cells = g_cells
-        path = _sew_piece(g, cells, spec, min_len, pos, prefer)
+        path = _sew_piece(g, cells, spec, min_len, pos, prefer, min_width)
         return [path] if len(path) >= 2 else []
 
     paths: list[list[Point]] = []
@@ -1105,7 +1120,8 @@ def satin_fill(rings, spec, rule: str = "nonzero", min_len: float = 0.4,
                 while parts:                        # the thin parts, nearest first
                     j = min(range(len(parts)),
                             key=lambda i: _gap(parts[i][0], here_now) if here_now else 0.0)
-                    sewn = sew_satin(parts.pop(j), here_now, _marked(*masks[0], px))
+                    sewn = sew_satin(parts.pop(j), here_now, _marked(*masks[0], px),
+                                     THIN_MIN_MM)
                     new += sewn
                     if sewn:
                         here_now = sewn[-1][-1]

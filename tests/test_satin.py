@@ -133,6 +133,31 @@ def _stitches_over(rings, paths, px=0.05, thread=0.4):
     return count, inside, x0, y0
 
 
+def test_a_small_thick_and_thin_letter_sews_its_thin_strokes_first():
+    """A 5 mm stem would fit satin, but sewn between a thin stroke's walk and its satin it
+    pulled the fabric in and the satin missed the walk (Broadway R, 11 mm, PE540D)."""
+    from stitchwright.fill import FillSpec
+    from stitchwright.satin_fill import THIN_MIN_MM, satin_fill
+    letter = [(0, 0), (12, 0), (12, .7), (5, .7), (5, 11), (0, 11), (0, 0)]
+    paths, border = satin_fill([letter], FillSpec())
+    assert len(paths) == 1 and not border
+    pts = paths[0]
+    arm = [i for i, (x, _) in enumerate(pts) if x > 6]
+    low = [i for i, (x, y) in enumerate(pts) if x < 5 and y > 3]
+    assert max(arm) < min(low)                              # the arm is finished first
+    ys = [y for x, y in pts if 7 < x < 11]
+    assert THIN_MIN_MM - 0.1 <= max(ys) - min(ys) <= THIN_MIN_MM + 0.2
+
+
+def test_strokes_of_similar_widths_stay_satin():
+    from stitchwright.fill import FillSpec
+    from stitchwright.satin_fill import satin_fill
+    letter = [(0, 0), (14, 0), (14, 2.4), (5, 2.4), (5, 14), (0, 14), (0, 0)]
+    pts = satin_fill([letter], FillSpec())[0][0]
+    stem = [math.dist(a, b) for a, b in zip(pts, pts[1:]) if a[1] > 5 and b[1] > 5]
+    assert sum(d > 4.8 for d in stem) > 0.5 * len(stem)     # edge to edge across the stem
+
+
 def test_where_strokes_cross_the_crossing_is_sewn_once():
     """A plus sign: the crossing is covered by one bar going through, not by both
     (a doubled-up lump), and no needle hole is used three times over."""

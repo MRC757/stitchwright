@@ -17,6 +17,13 @@
 - Where one run of stitches ends exactly where the next begins, sewing carries straight on. It
   used to add a jump of no length and a second needle drop in the same hole.
 - The notes that said the PE540D has no thread cutter are corrected.
+- **Thin strokes of small thick-and-thin letters are covered.** In an 11 mm Broadway "R" sewn
+  on the PE540D, the thin curve came out as two lines: its 5 mm stem, sewn as satin between
+  the curve's underlay and its satin, pulled the fabric in, and the 0.8 mm satin came down
+  beside the underlay. Letters with stems 4 to 6 mm wide and strokes no more than a third as
+  wide are now sewn like the larger ones: thin strokes first, then the stems, in rows. The thin
+  strokes of thick-and-thin letters are at least 1.3 mm wide (0.8 mm before). This was the best
+  of four versions sewn side by side.
 
 ## 0.4.0 (2026-12-26)
 

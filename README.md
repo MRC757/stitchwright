@@ -384,7 +384,9 @@ design's top-left corner, are placed correctly and sew whole; and a winding fill
 sewn with 0.2.6's fill order needs only a few jumps to snip. Satin lettering as 0.4.0 sews
 it, in Broadway (rows in the stems, satin in the hairlines) and in Brush Script (joins sewn
 once), sews well; the two sew-outs before it found the problems described under
-[Fonts and lettering](#fonts-and-lettering). The 0.2 mm fill spacing (new in 0.2.4), satin
+[Fonts and lettering](#fonts-and-lettering). Small Broadway (11 mm capitals) sews well with the
+fix after 0.4.0, and the machine cuts the thread by itself at jumps with *Cut thread at jumps*
+turned on. The 0.2 mm fill spacing (new in 0.2.4), satin
 borders, the 1 mm overlap under stacked shapes, imported pictures and the DST, EXP, JEF, VP3
 and XXX exports are tested in code and in the preview, but have not been sewn yet. Sew a test
 piece before using them on a real project.
@@ -426,6 +428,15 @@ sewn yet, so sew a test word on scrap fabric before a real project.
   to snip. And in any fill without a border, travel runs 0.3 mm inside the fill, out of
   sight; where the shape is thinner than that, it now stays on the edge instead of coming
   out beside it.
+- **Two thin lines instead of a stroke (small Broadway, after 0.4.0).** In a test word with
+  11 mm capitals the stems were 5 mm wide, narrow enough for satin, so the whole letter was
+  satin. The R's stem was sewn between the thin curve's underlay and its satin. It pulled the
+  fabric in, and the 0.8 mm satin came down about 2 mm beside the underlay. Now stems of 4 mm
+  or more, in a letter whose thin strokes are no more than a third as wide, are sewn in rows
+  after the thin strokes, and those strokes are at least 1.3 mm wide. Of four versions of the
+  R sewn side by side, this was the best, and the whole word then sewed well. Below about 9 mm capitals, Broadway's stems are under
+  4 mm and the letters are still all satin, so sew a test first. Tight hooping and stabiliser
+  matter most with lettering like this.
 - **Lumps where strokes join (script fonts such as Brush Script and Edwardian Script).** In a
   Brush Script test word, each stroke's satin ran right through the joins, so a three-way
   join was sewn three times over, sharp corners overlapped completely, and the needle went
@@ -437,7 +448,7 @@ sewn yet, so sew a test word on scrap fabric before a real project.
   its own. In that test word the most stitches over one spot fell from 33 to 13, and the
   needle holes used more than once from 128 to 6.
 - **Hairlines.** Satin stitches much shorter than 0.8 mm come in runs that wear the thread, so
-  strokes thinner than that are sewn 0.8 mm wide. Very fine hairlines come out a little
+  strokes thinner than that are sewn 0.8 mm wide (1.3 mm in thick-and-thin letters). Very fine hairlines come out a little
   bolder than drawn.
 - **Curves, corners, stroke ends and dots.** On curves the stitches are closer together, so
   the outside of the curve stays covered. A stroke that turns a sharp corner is split there
@@ -486,7 +497,8 @@ each letter will be sewn.
   gentle curves. On very tight curves (smaller than the column is wide) they fan out. The
   satin fill copes with tight curves and corners itself.
 - **Satin fill:** a shape is sewn as satin only where it is at most 6 mm wide; wider parts
-  get rows. Hairlines come out at least 0.8 mm wide. Each letter ends with a small
+  get rows, and so do stems over 4 mm in a letter with thin strokes. Hairlines come out at
+  least 0.8 mm wide (1.3 mm in such a letter). Each letter ends with a small
   tie-off on top of its satin. In rows with no
   border on top (a letter mixing rows and satin, or a fill with its outline off), the
   travel between the rows' pieces can show as a fine line in the rows.
