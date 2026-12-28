@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (2026-12-28)
+
+A new option has the PE540D cut the thread by itself at long jumps, and small thick-and-thin
+lettering (Broadway) sews better. Both were tried on the PE540D before release.
 
 - **Automatic thread cutting at long jumps.** Tick **Cut thread at jumps longer than** on the
   Stitching tab (or use `--cut-jumps MM`). The PE540D has a thread cutter, but it cuts only

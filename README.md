@@ -385,7 +385,7 @@ sewn with 0.2.6's fill order needs only a few jumps to snip. Satin lettering as 
 it, in Broadway (rows in the stems, satin in the hairlines) and in Brush Script (joins sewn
 once), sews well; the two sew-outs before it found the problems described under
 [Fonts and lettering](#fonts-and-lettering). Small Broadway (11 mm capitals) sews well with the
-fix after 0.4.0, and the machine cuts the thread by itself at jumps with *Cut thread at jumps*
+fix in 0.5.0, and the machine cuts the thread by itself at jumps with *Cut thread at jumps*
 turned on. The 0.2 mm fill spacing (new in 0.2.4), satin
 borders, the 1 mm overlap under stacked shapes, imported pictures and the DST, EXP, JEF, VP3
 and XXX exports are tested in code and in the preview, but have not been sewn yet. Sew a test
@@ -428,7 +428,7 @@ sewn yet, so sew a test word on scrap fabric before a real project.
   to snip. And in any fill without a border, travel runs 0.3 mm inside the fill, out of
   sight; where the shape is thinner than that, it now stays on the edge instead of coming
   out beside it.
-- **Two thin lines instead of a stroke (small Broadway, after 0.4.0).** In a test word with
+- **Two thin lines instead of a stroke (small Broadway; fixed in 0.5.0).** In a test word with
   11 mm capitals the stems were 5 mm wide, narrow enough for satin, so the whole letter was
   satin. The R's stem was sewn between the thin curve's underlay and its satin. It pulled the
   fabric in, and the 0.8 mm satin came down about 2 mm beside the underlay. Now stems of 4 mm
