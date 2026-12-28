@@ -69,7 +69,8 @@ Stitchwright was called *svg2pes* before version 0.2.1.
   - separate pieces are joined by travel stitches instead of jumps (sewn like a run stitch
     along the edge, under the outline). After each piece the nearest piece that can be
     reached along the edge is sewn next, so a winding shape such as script lettering needs
-    only a few jumps (each one a thread to snip by hand on the PE540D)
+    only a few jumps (each one a thread to snip by hand, or an
+    automatic cut: see *Cutting the thread at jumps*)
   - overlapping parts of one shape are filled as drawn (SVG's `nonzero` rule, which fonts use
     too); a shape marked `fill-rule="evenodd"` gets holes where its parts overlap. Holes
     such as the middle of an "o" stay empty either way.
@@ -260,10 +261,12 @@ change.
   - *Cut fills out under filled shapes stacked on top*
   - machine speed, used for the time estimate
   - PES version
+  - *Cut thread at jumps longer than*: have the machine cut the thread at long jumps (off by
+    default; see *Cutting the thread at jumps*)
 - **Sewing order** tab: one row per thread change, with its stitches and time. Select a stop
   and press **▲ Earlier** / **▼ Later** to change the order. Fills always stay before
   outlines. **Automatic order** goes back to the fewest colour changes. The estimated total
-  time is shown here and under the preview.
+  time is shown here and under the preview, with the number of threads left to snip by hand.
 
 ### Looking at the stitches
 The preview is drawn from the stitches that will be saved, not from the artwork.
@@ -293,6 +296,23 @@ The preview is drawn from the stitches that will be saved, not from the artwork.
   each thread, and the status bar says how many changes there are. JEF files hold the
   nearest Janome thread to each colour. Only PES has been sewn so far.
 - Keyboard shortcuts work the same with Caps Lock on.
+
+### Cutting the thread at jumps
+The PE540D has a thread cutter, but it cuts only where a colour ends, not at a jump within a
+colour. Tick **Cut thread at jumps longer than** (Stitching tab) and, at each jump longer than
+that, the PES ends the colour and starts the same one again. The machine then cuts there too.
+
+1. **Turn on the machine's automatic thread cutting.** With the design selected, press the key
+   with zigzag stitches and scissors, then the scissors key: a dark scissors key means on
+   (PE540D manual, pages 52 and 65). With it off, the machine still stops at each cut, and the
+   thread cutter button cuts the thread.
+2. **Press start after each cut.** The machine stops as it does at a colour change, but there
+   is no thread to change. It lists each part as a separate colour, so the same colour appears
+   more than once.
+
+Every cut is a stop, so a longer distance means fewer stops and more threads to snip by hand.
+10 mm is a good start. A PES holds up to 255 colours and cuts together. DST and the other
+formats have a trim command: they get a trim there instead, and no stop.
 
 ## Using the command line
 
@@ -324,6 +344,7 @@ The preview is drawn from the stitches that will be saved, not from the artwork.
 | `--margin MM` | space kept clear inside the hoop (default 2) |
 | `--stitch-len MM` | run-stitch length, 0.5–12 (default 2.5) |
 | `--keep-order` | keep the SVG drawing order (usually means more colour changes) |
+| `--cut-jumps MM` | cut the thread at jumps within a colour longer than this, e.g. 10 (default: off) |
 | `--svg-dpi DPI` | the SVG's own units per inch, e.g. 72 for Illustrator exports |
 | `--speed SPM` | machine speed for the time estimate (default 650 stitches/min) |
 | `--pes-version 1\|6` | PES format version (default 1, tested on the PE540D) |
@@ -433,8 +454,8 @@ sewn yet, so sew a test word on scrap fabric before a real project.
   0.4 mm), and a tie is 1.0 mm out, 0.6 mm back and 1.0 mm on, so no two needle drops share a
   hole. A PES file made by 0.2.2 or earlier still has the tiny stitches: make it again from
   the artwork or the project (an opened PES keeps its stitches as they are).
-- **Many jumps in script lettering** (0.2.6; sewn on the PE540D). The PE540D has no thread
-  cutter, so every jump is a thread to snip by hand. A script fill is cut into many pieces,
+- **Many jumps in script lettering** (0.2.6; sewn on the PE540D). The PE540D doesn't
+  cut the thread at a jump, so each one is a thread to snip by hand. A script fill is cut into many pieces,
   which used to be sewn top to bottom with a jump between most of them. Now the nearest
   piece that can be reached along the edge is sewn next: a script "MB" in Edwardian Script
   went from 64 jumps to 10. Satin lettering goes further: each stroke is sewn out (a centre
@@ -491,8 +512,9 @@ each letter will be sewn.
   recoloured and skipped, but not refilled. Resizing them changes their stitch density.
 - **SVG features ignored:** gradients, opacity, clipping masks and pictures embedded inside an
   SVG.
-- **Thread cutting:** the PE540D has no automatic cutter, so every jump leaves a thread to
-  snip by hand after sewing. Jumps remain between separate objects of one colour (see
+- **Thread cutting:** the PE540D cuts the thread only where a colour ends, so a jump within a
+  colour leaves a thread to snip by hand, unless you turn on *Cutting the thread at jumps*
+  (one stop per cut). Jumps remain between separate objects of one colour (see
   *Travel stitches between objects* below) and between parts of a fill that don't touch,
   such as two letters that don't overlap.
 - **Time estimate:** it assumes the machine averages 85% of the speed you set, plus a minute

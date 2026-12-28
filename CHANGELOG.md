@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+- **Automatic thread cutting at long jumps.** Tick **Cut thread at jumps longer than** on the
+  Stitching tab (or use `--cut-jumps MM`). The PE540D has a thread cutter, but it cuts only
+  where a colour ends, not at a jump. So at each long jump the PES now ends the colour and
+  starts the same one again: the machine stops, cuts the thread by itself and waits for the
+  start button. This was tested on the PE540D with its automatic thread cutting turned on. It
+  is off by default. DST and the other formats get a trim there instead, without a stop.
+- The Sewing order tab and the command line say how many threads are left to snip by hand and
+  how many automatic cuts there are. A cut counts as a short stop in the time estimate, and
+  isn't listed as another thread. The command line no longer gives a number of trims for a
+  PES, which has no trim command.
+- An opened PES keeps the places where it stops in the middle of a colour. They used to be
+  lost when it was saved again.
+- Where one run of stitches ends exactly where the next begins, sewing carries straight on. It
+  used to add a jump of no length and a second needle drop in the same hole.
+- The notes that said the PE540D has no thread cutter are corrected.
+
 ## 0.4.0 (2026-12-26)
 
 Stitches now look like a commercial design's. These defaults come from measuring six PES

@@ -40,7 +40,7 @@ class Report:
     out_path: str
     stitch_count: int
     jump_count: int
-    trim_count: int
+    trim_count: int         # thread trims written to formats with a trim command (not PES)
     color_blocks: int
     width_mm: float
     height_mm: float
@@ -48,9 +48,11 @@ class Report:
     thread_map: list[ThreadUse] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     sew_minutes: float = 0.0      # estimated time the machine spends sewing
-    change_minutes: float = 0.0   # estimated time for thread changes
+    change_minutes: float = 0.0   # estimated time for thread changes and cuts
     bounds_mm: tuple = (0.0, 0.0, 0.0, 0.0)          # where the stitches reach (mm)
     object_bounds: dict = field(default_factory=dict)  # obj_id -> stitch extent (mm)
+    cut_count: int = 0      # automatic cuts within a colour (each colour's end is cut as well)
+    loose_count: int = 0    # jumps within a colour with no automatic cut: threads to snip by hand
 
     @property
     def total_minutes(self) -> float:
@@ -59,15 +61,16 @@ class Report:
 
 MACHINE_SPM = 650          # PE540D top speed, stitches per minute (adjust in Settings)
 THREAD_CHANGE_MIN = 1.0    # minutes to stop, rethread and restart at a colour change
+CUT_MIN = 0.2              # minutes to stop, cut and restart in the same colour
 JUMP_SECONDS = 1.5         # a jump moves the frame without sewing
 
 
 def estimate_minutes(stitches: int, jumps: int, colour_changes: int,
-                     spm: float = MACHINE_SPM) -> tuple[float, float]:
-    """(sewing minutes, thread-change minutes). The machine runs below top speed on
+                     spm: float = MACHINE_SPM, cuts: int = 0) -> tuple[float, float]:
+    """(sewing minutes, minutes for thread changes and cuts). The machine runs below top speed on
     average (starts, stops, long stitches), so 85% of `spm` is used."""
     sew = stitches / (spm * 0.85) + jumps * JUMP_SECONDS / 60
-    return sew, colour_changes * THREAD_CHANGE_MIN
+    return sew, colour_changes * THREAD_CHANGE_MIN + cuts * CUT_MIN
 
 
 def format_minutes(m: float) -> str:
@@ -216,13 +219,21 @@ def _check_inputs(hoop_mm, margin_mm, width_mm, s: Settings) -> None:
                               f"got {s.stitch_len:g} mm")
     if s.min_stitch >= s.stitch_len:
         raise ConversionError("Minimum stitch length must be shorter than the stitch length")
+    if not (math.isfinite(s.cut_dist) and s.cut_dist >= 0):
+        raise ConversionError(f"The jump length for cutting the thread cannot be negative, "
+                              f"got {s.cut_dist:g} mm")
     if s.machine_spm < 1:
         raise ConversionError(f"Machine speed must be at least 1 stitch per minute, "
                               f"got {s.machine_spm:g}")
 
 
 def build_pattern(blocks: list[ColorBlock], s: Settings) -> EmbPattern:
-    """Assemble an EmbPattern. Coordinates are millimetres in, 0.1 mm units out."""
+    """Assemble an EmbPattern. Coordinates are millimetres in, 0.1 mm units out.
+
+    A STOP marks an automatic thread cut within a colour (see Settings.cut_dist). Written
+    as PES, it ends the colour and starts the same one again: the PE540D cuts the thread
+    there, as at a colour change, but not at a jump. Other formats get a trim instead
+    (machine_pattern)."""
     pattern = EmbPattern()
     here = None
 
@@ -240,8 +251,10 @@ def build_pattern(blocks: list[ColorBlock], s: Settings) -> EmbPattern:
         pattern.add_thread(t)
 
         if bi > 0:
-            pattern.color_change()
+            pattern.color_change()      # the machine cuts the thread here: no trim needed
+        first, cut = True, False
         for run in blk.runs:
+            cut = cut or run.cut_before
             pts = [(u(x), u(y)) for x, y in stitch_points(run, s)]
             # remove consecutive duplicates created by rounding
             clean = [pts[0]]
@@ -250,14 +263,20 @@ def build_pattern(blocks: list[ColorBlock], s: Settings) -> EmbPattern:
                     clean.append(p)
             if len(clean) < 2:
                 continue
-            # trim long jumps, but not before the first stitch: a trim there would
-            # sit at the origin and stretch the design's extent to include it
-            if here is not None and math.dist(clean[0], here) / 10.0 > s.trim_dist:
-                pattern.trim()
-            pattern.move_abs(*clean[0])
-            for p in clean:
+            gap = math.dist(clean[0], here) / 10.0 if here is not None else None
+            sewing_on = False           # carrying straight on from the run before
+            if not first:
+                if cut or 0 < s.cut_dist < gap:
+                    pattern.stop()
+                elif gap > s.trim_dist:
+                    pattern.trim()
+                else:
+                    sewing_on = gap == 0
+            if gap != 0:                # a jump of no length would still ask for a trim
+                pattern.move_abs(*clean[0])
+            for p in clean[1:] if sewing_on else clean:
                 pattern.stitch_abs(*p)
-            here = clean[-1]
+            here, first, cut = clean[-1], False, False
     pattern.end()
     return pattern
 
@@ -270,7 +289,7 @@ def _fit_scale(w: float, h: float, avail_w: float, avail_h: float) -> float:
 @dataclass
 class Plan:
     """A finished stitch plan, ready to preview or write."""
-    pattern: EmbPattern
+    pattern: EmbPattern # colours are the report's; STOPs are cuts (see build_pattern)
     report: Report      # out_path is empty until the plan is written
 
 
@@ -342,7 +361,9 @@ def plan_design(design: Design, choices: Choices | None = None, *,
 
     stitches = sum(1 for _, _, c in pattern.stitches if (c & 0xFF) == pyembroidery.STITCH)
     jumps = sum(1 for _, _, c in pattern.stitches if (c & 0xFF) == pyembroidery.JUMP)
-    trims = sum(1 for _, _, c in pattern.stitches if (c & 0xFF) == pyembroidery.TRIM)
+    trims, cuts, loose = _thread_ends(pattern)
+    if len(blocks) + cuts > MAX_COLOR_BLOCKS:
+        warnings.append(_too_many_cuts(len(blocks), cuts))
     bx0, by0, bx1, by1 = pattern.bounds()
 
     tmap = []
@@ -362,11 +383,11 @@ def plan_design(design: Design, choices: Choices | None = None, *,
             per_block[bi] += 1
     for tu, n in zip(tmap, per_block):
         tu.stitches = n
-    sew_min, change_min = estimate_minutes(stitches, jumps, len(blocks) - 1, s.machine_spm)
+    sew_min, change_min = estimate_minutes(stitches, jumps, len(blocks) - 1, s.machine_spm, cuts)
     report = Report("", stitches, jumps, trims, len(blocks),
                     (bx1 - bx0) / 10.0, (by1 - by0) / 10.0, scale, tmap, warnings,
                     sew_min, change_min, (bx0 / 10.0, by0 / 10.0, bx1 / 10.0, by1 / 10.0),
-                    _object_bounds(blocks))
+                    _object_bounds(blocks), cuts, loose)
 
     if not placed and _stitches_outside(report.bounds_mm, hoop_mm, margin_mm):
         # Satin width and pull compensation reach past the outlines the sizing used.
@@ -384,6 +405,34 @@ def plan_design(design: Design, choices: Choices | None = None, *,
             f"{hoop_mm[0] - 2 * margin_mm:.0f} x {hoop_mm[1] - 2 * margin_mm:.0f} mm. "
             f"Turn on shrink-to-fit (--fit) or set a smaller width (--width).")
     return Plan(pattern, report)
+
+
+def _thread_ends(pattern: EmbPattern) -> tuple[int, int, int]:
+    """(trims, automatic cuts, threads left to snip by hand) in a planned pattern. Trims
+    are what formats with a trim command get, the cuts included; the threads to snip are
+    the jumps within a colour without a cut, on a machine that cuts only where a colour
+    ends."""
+    trims = cuts = loose = 0
+    joined = False                      # sewn since the thread was last cut
+    for _, _, c in pattern.stitches:
+        c &= 0xFF
+        if c == pyembroidery.STITCH:
+            joined = True
+        elif c == pyembroidery.JUMP:
+            loose += joined
+        elif c == pyembroidery.TRIM:
+            trims += 1
+        elif c == pyembroidery.STOP:
+            cuts += 1
+            joined = False
+        elif c == pyembroidery.COLOR_CHANGE:
+            joined = False
+    return trims + cuts, cuts, loose
+
+
+def _too_many_cuts(colours: int, cuts: int) -> str:
+    return (f"{cuts} automatic thread cuts and {colours} colours are more than a PES file can "
+            f"hold ({MAX_COLOR_BLOCKS} together): cut only at longer jumps")
 
 
 def _long_imported_stitches(blocks) -> list[str]:
@@ -498,12 +547,17 @@ def machine_pattern(pattern: EmbPattern, origin: str = "corner") -> EmbPattern:
     off-centre on the canvas started from a point outside itself, and the PE540D sewed
     part of it squashed against the edge of its sewing area.
     origin "centre": its centre at (0, 0), as DST, EXP, JEF and the other formats expect
-    (their headers give the design's reach either side of the starting point)."""
+    (their headers give the design's reach either side of the starting point). These have
+    a trim command, so a cut within a colour (STOP) becomes a trim."""
     x0, y0, x1, y1 = pattern.bounds()
     if origin == "centre":
         x0, y0 = (x0 + x1) // 2, (y0 + y1) // 2
     out = EmbPattern()
     out.stitches = [[x - x0, y - y0, c] for x, y, c in pattern.stitches]
+    if origin == "centre":
+        for st in out.stitches:
+            if (st[2] & 0xFF) == pyembroidery.STOP:
+                st[2] = pyembroidery.TRIM
     out.threadlist = list(pattern.threadlist)
     out.extras = dict(pattern.extras)
     return out
@@ -512,7 +566,12 @@ def machine_pattern(pattern: EmbPattern, origin: str = "corner") -> EmbPattern:
 def write_pes_file(plan: Plan, out_path: str, pes_version: int = 1) -> Report:
     """Write the plan as PES, with the design's top-left corner at the stitch origin
     (see machine_pattern). The file is written to a temporary name and read back
-    before it replaces out_path, so a failure never leaves a broken file."""
+    before it replaces out_path, so a failure never leaves a broken file. pyembroidery
+    writes each STOP (a thread cut) as a change to the same colour, and reads it back as
+    a STOP."""
+    rep = plan.report
+    if rep.color_blocks + rep.cut_count > MAX_COLOR_BLOCKS:
+        raise ConversionError(_too_many_cuts(rep.color_blocks, rep.cut_count))
     tmp = out_path + ".part"
     try:
         pyembroidery.write_pes(machine_pattern(plan.pattern), tmp, {"version": float(pes_version)})
@@ -522,6 +581,9 @@ def write_pes_file(plan: Plan, out_path: str, pes_version: int = 1) -> Report:
         if len(back.threadlist) != plan.report.color_blocks:
             raise ConversionError(f"Written PES has {len(back.threadlist)} colours, "
                                   f"expected {plan.report.color_blocks}")
+        cuts = sum(1 for _, _, c in back.stitches if (c & 0xFF) == pyembroidery.STOP)
+        if cuts != rep.cut_count:
+            raise ConversionError(f"Written PES has {cuts} thread cuts, expected {rep.cut_count}")
         os.replace(tmp, out_path)
     finally:
         if os.path.exists(tmp):

@@ -1123,7 +1123,7 @@ def satin_fill(rings, spec, rule: str = "nonzero", min_len: float = 0.4,
 def _join_inside(paths, masks, px, min_len):
     """Join paths one after another with a run of stitches inside the shape, where
     one can be found: a letter sewn in pieces then needs no jumps (each one a thread to
-    snip on a machine without a cutter). masks: (cells, x of column 0, y of row 0)
+    snip, or a stop to cut it). masks: (cells, x of column 0, y of row 0)
     grids the run may cross, tried in order (the parts still to be covered first)."""
     out: list[list[Point]] = []
     for p in paths:

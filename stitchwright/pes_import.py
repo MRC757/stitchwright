@@ -1,8 +1,9 @@
 """Read an existing embroidery file (PES, and others pyembroidery reads) as objects.
 
 Each colour block becomes one object whose polylines are its exact needle
-points (split where the machine jumps or trims). Such objects are sewn exactly
-as they are: they can be moved, turned, recoloured and skipped, but not refilled.
+points (split where the machine jumps, trims or stops). Such objects are sewn exactly
+as they are: they can be moved, turned, recoloured and skipped, but not refilled. Where the file has the same colour twice in
+a row, the machine stops and can cut the thread: that is kept (Polyline.cut_before).
 
 PES files are read here rather than by pyembroidery alone, for their thread
 colours: Brother's newer software (PE-Design, the Artspira app) writes the
@@ -160,15 +161,22 @@ def load_stitches(path: str) -> Design:
     threads = pattern.threadlist or []
     placeholders = not threads          # DST / EXP carry no colours
     objects: list[DesignObject] = []
-    runs: list[list[tuple[float, float]]] = []
+    runs: list[Polyline] = []
     current: list[tuple[float, float]] = []
     block = 0
+    cut = False                         # the machine stopped since the last run kept
+
+    def finish_run():
+        nonlocal current, cut
+        if len(current) >= 2:           # a jump's landing point alone is not a stitch
+            runs.append(Polyline(current, False, cut_before=cut and bool(runs)))
+            cut = False
+        current = []
 
     def finish_block():
-        nonlocal runs, current
-        if len(current) >= 2:
-            runs.append(current)
-        current = []
+        nonlocal runs, cut
+        finish_run()
+        cut = False
         if runs:
             t = threads[block] if block < len(threads) else None
             if t is not None:
@@ -177,8 +185,7 @@ def load_stitches(path: str) -> Design:
                 rgb = parse_color(PLACEHOLDER_THREADS[len(objects) % len(PLACEHOLDER_THREADS)])
             n = len(objects) + 1
             objects.append(DesignObject(n, f"stitches{n}", "Stitches", rgb,
-                                        [Polyline(r, False) for r in runs], color=rgb,
-                                        stitches=True))
+                                        runs, color=rgb, stitches=True))
         runs = []
 
     for x, y, cmd in pattern.stitches:
@@ -188,18 +195,17 @@ def load_stitches(path: str) -> Design:
             if not current or current[-1] != p:
                 current.append(p)
         elif c in (pyembroidery.JUMP, pyembroidery.TRIM):
-            if len(current) >= 2:
-                runs.append(current)
+            finish_run()
             current = [p] if c == pyembroidery.JUMP else []
+        elif c == pyembroidery.STOP:
+            finish_run()
+            cut = True
         elif c == pyembroidery.COLOR_CHANGE:
             finish_block()
             block += 1
         elif c == pyembroidery.END:
             break
     finish_block()
-    # a jump's landing point alone is not a stitch
-    for o in objects:
-        o.polylines = [pl for pl in o.polylines if len(pl.points) >= 2]
     warnings = []
     if not objects:
         warnings.append("No stitches found")

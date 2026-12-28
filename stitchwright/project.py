@@ -54,12 +54,14 @@ def _obj_to_dict(o: DesignObject) -> dict:
     return {"index": o.index, "id": o.obj_id, "kind": o.kind,
             "source_color": list(o.source_color), "stitches": o.stitches,
             "fill_rule": o.fill_rule,
-            "polylines": [{"closed": pl.closed, "points": [[float(x), float(y)] for x, y in pl.points]}
+            "polylines": [{"closed": pl.closed, "points": [[float(x), float(y)] for x, y in pl.points],
+                           **({"cut_before": True} if pl.cut_before else {})}
                           for pl in o.polylines]}
 
 
 def _obj_from_dict(d: dict) -> DesignObject:
-    polys = [Polyline([(float(x), float(y)) for x, y in pl["points"]], bool(pl["closed"]))
+    polys = [Polyline([(float(x), float(y)) for x, y in pl["points"]], bool(pl["closed"]),
+                      bool(pl.get("cut_before", False)))
              for pl in d["polylines"]]
     rgb = tuple(int(c) for c in d["source_color"])
     # projects saved before fill rules were stored used even-odd for everything, but

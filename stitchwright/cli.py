@@ -136,6 +136,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--margin", type=float, default=2.0, help="safety margin in mm (default 2)")
     p.add_argument("--stitch-len", type=float, default=2.5, help="run stitch length in mm (default 2.5)")
     p.add_argument("--keep-order", action="store_true", help="keep SVG paint order (more colour changes)")
+    p.add_argument("--cut-jumps", type=float, default=0.0, metavar="MM",
+                   help="cut the thread at jumps within a colour longer than this, e.g. 10 "
+                        "(default: off). For machines such as the PE540D that cut only where a "
+                        "colour ends: the PES ends the colour there and starts it again, so the "
+                        "machine stops, cuts and waits for start. Turn on the machine's "
+                        "automatic thread cutting")
     p.add_argument("--pes-version", type=int, choices=(1, 6), default=1, help="PES version (default 1; PES files only)")
     p.add_argument("--no-snap", action="store_true", help="do not snap colours to the Brother palette")
     p.add_argument("--preview", metavar="PNG", help="also write a PNG preview of the stitches")
@@ -174,7 +180,8 @@ def main(argv: list[str] | None = None) -> int:
             a.svg, a.out, choices,
             width_mm=a.width, fit=a.fit, hoop_mm=a.hoop, margin_mm=a.margin,
             settings=Settings(stitch_len=a.stitch_len, keep_order=a.keep_order,
-                              knockout=not a.no_cutout, machine_spm=a.speed),
+                              knockout=not a.no_cutout, machine_spm=a.speed,
+                              cut_dist=a.cut_jumps),
             pes_version=a.pes_version, snap=not a.no_snap, preview_path=a.preview,
             svg_dpi=a.svg_dpi)
     except OSError as e:
@@ -185,12 +192,17 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     print(f"Wrote {rep.out_path}")
-    print(f"  {rep.stitch_count} stitches, {rep.jump_count} jumps, {rep.trim_count} trims, "
+    pes = rep.out_path.lower().endswith(".pes")
+    trims = "" if pes else f"{rep.trim_count} trims, "
+    print(f"  {rep.stitch_count} stitches, {rep.jump_count} jumps, {trims}"
           f"{rep.color_blocks} colour blocks")
+    if pes:
+        print(f"  thread: {rep.cut_count} automatic cuts within a colour, "
+              f"{rep.loose_count} jumps to snip by hand")
     print(f"  size {rep.width_mm:.1f} x {rep.height_mm:.1f} mm (scale {rep.scale:.2f})")
     print(f"  time about {format_minutes(rep.total_minutes)} "
           f"({format_minutes(rep.sew_minutes)} sewing + {format_minutes(rep.change_minutes)} "
-          f"for thread changes, at {a.speed} stitches/min)")
+          f"for thread changes{' and cuts' if rep.cut_count else ''}, at {a.speed} stitches/min)")
     for i, tu in enumerate(rep.thread_map, 1):
         picked = ", ".join(to_hex(c) for c in tu.chosen)
         what = f"Brother {tu.thread.number} {tu.thread.name}" if tu.thread else f"custom {to_hex(tu.rgb)}"

@@ -51,7 +51,7 @@ RGB = tuple[int, int, int]
 
 CLOSE_GAP_MM = 0.5     # outlines whose ends are this close count as closed
 MAX_TRAVEL_MM = 150.0  # longer trips along the edge are left as jumps (each jump is a thread
-                       # to cut by hand on a machine without a cutter, like the PE540D)
+                       # to snip by hand, or a stop to cut it: see Settings.cut_dist)
 NONZERO, EVENODD = "nonzero", "evenodd"    # fill rules, as SVG names them
 # a cut-out fill still reaches this far under the shape on top, so fabric pulled in by
 # the stitches doesn't open a gap between them; commercial designs overlap 1-2.5 mm, and
@@ -396,8 +396,8 @@ def travel_join(paths, rings, L: float = 2.5, max_gap: float = 1.0,
 
     After each path, the next one sewn is the one whose end can be reached by the
     shortest trip along a ring (a path may be sewn backwards). A jump is used only
-    when no remaining path can be reached that way: on a machine without a thread
-    cutter every jump is a thread to cut by hand. `groups` gives each path a number,
+    when no remaining path can be reached that way: every jump is a
+    thread to snip by hand, or a stop for the machine to cut it. `groups` gives each path a number,
     and lower groups are sewn first (a fill's underlay comes before its top rows).
     The travel is stitched like a run stitch (L apart, shorter on curves, never
     under min_len), not point for point along the ring: an outline from a font or a

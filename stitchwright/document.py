@@ -205,7 +205,7 @@ class Document:
     def scale_objects(design: Design, k: float) -> None:
         """Scale a loaded design's outlines (e.g. 96/72 for Illustrator exports)."""
         for o in design.objects:
-            o.polylines = [Polyline([(x * k, y * k) for x, y in pl.points], pl.closed)
+            o.polylines = [replace(pl, points=[(x * k, y * k) for x, y in pl.points])
                            for pl in o.polylines]
 
     def add_objects(self, objects, keep_place: bool = False, fills=None, texts=None) -> list[str]:
@@ -698,7 +698,7 @@ class Document:
         objs, placed = [], {}
         for oid in self.order_ids:
             o = self.obj(oid)
-            polys = [Polyline(apply(self.mats[oid], pl.points), pl.closed) for pl in o.polylines]
+            polys = [replace(pl, points=apply(self.mats[oid], pl.points)) for pl in o.polylines]
             placed[oid] = [pl.points for pl in polys]
             objs.append(DesignObject(o.index, oid, o.kind, o.source_color, polys,
                                      color=self.colours.get(oid, o.source_color),

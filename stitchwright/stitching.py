@@ -26,7 +26,11 @@ class Settings:
     tolerance: float = 0.05     # mm, outline simplification tolerance
     corner_deg: float = 35.0    # turns sharper than this always get a needle drop
     curve_turn_deg: float = 11.0  # on curves, each stitch turns at most this (0 = even)
-    trim_dist: float = 8.0      # mm, jumps longer than this are trimmed
+    trim_dist: float = 8.0      # mm, longer jumps are trimmed in formats with a trim
+                                # command (DST, ...); PES has none, see cut_dist
+    cut_dist: float = 0.0       # mm, longer jumps within a colour get an automatic thread cut
+                                # (0 = off): in a PES the colour ends there and starts again,
+                                # as the PE540D cuts only at the end of a colour
     min_stitch: float = 0.4     # mm, shorter needle drops are merged (avoids thread breaks)
     lock_len: float = 1.0       # mm, tie-in / tie-off stitch length (0 = off); see stitch_points
     min_run: float = 0.6        # mm, outlines shorter than this are dropped
@@ -43,6 +47,7 @@ class Run:
     object_id: str
     kind: str = "run"       # run | fill | stitches | an outline style (satin, bean, ...);
                             # all but run are final needle points
+    cut_before: bool = False    # stop and cut the thread before this run (imported stitches)
 
     @property
     def fill(self) -> bool:
@@ -134,7 +139,7 @@ def _satin_runs(obj: DesignObject, s: Settings) -> list[Run]:
 
 
 def _stitch_runs(obj: DesignObject) -> list[Run]:
-    return [Run(list(pl.points), False, obj.obj_id, kind="stitches")
+    return [Run(list(pl.points), False, obj.obj_id, kind="stitches", cut_before=pl.cut_before)
             for pl in obj.polylines if len(pl.points) >= 2]
 
 

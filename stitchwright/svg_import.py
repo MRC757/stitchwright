@@ -26,6 +26,7 @@ Point = tuple[float, float]
 class Polyline:
     points: list[Point]
     closed: bool
+    cut_before: bool = False    # imported stitches: the machine stops and cuts here first
 
 
 @dataclass

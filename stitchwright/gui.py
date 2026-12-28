@@ -103,6 +103,8 @@ class App:
         self.v_knockout = tk.BooleanVar(value=True)
         self.v_spm = tk.StringVar(value="650")
         self.v_pes = tk.StringVar(value="1")
+        self.v_cut = tk.BooleanVar(value=False)
+        self.v_cut_mm = tk.StringVar(value="10")
         self.v_units = tk.StringVar(value="mm")
         self.v_preset = tk.StringVar(value=next(iter(HOOP_PRESETS)))
         self.v_jumps = tk.BooleanVar(value=True)
@@ -130,7 +132,7 @@ class App:
         self.v_rot = tk.StringVar(value="15")
         self.v_ratio = tk.BooleanVar(value=True)
         for v in (self.v_hoop_w, self.v_hoop_h, self.v_margin, self.v_stitch, self.v_keep,
-                  self.v_knockout, self.v_spm):
+                  self.v_knockout, self.v_spm, self.v_cut, self.v_cut_mm):
             v.trace_add("write", lambda *a: self._setting_changed())
         self.v_pes.trace_add("write", lambda *a: self._setting_changed(replan=False))
         self.v_jumps.trace_add("write", lambda *a: self.draw_preview())
@@ -334,6 +336,14 @@ class App:
         ttk.Entry(f_set, textvariable=self.v_spm, **num).grid(row=6, column=1, sticky="w", pady=2)
         ttk.Label(f_set, text="stitches per minute, for the time estimate (PE540D: up to 650)",
                   **grey).grid(row=6, column=2, sticky="w", padx=6)
+        cf = ttk.Frame(f_set)
+        cf.grid(row=7, column=0, columnspan=3, sticky="w", pady=2)
+        ttk.Checkbutton(cf, text="Cut thread at jumps longer than (mm)",
+                        variable=self.v_cut).pack(side="left")
+        ttk.Spinbox(cf, textvariable=self.v_cut_mm, from_=1, to=100, increment=1,
+                    **num).pack(side="left", padx=6)
+        ttk.Label(cf, text="the machine stops at each cut: press start again",
+                  **grey).pack(side="left")
 
         # Sewing order ------------------------------------------------------
         f_ord = ttk.Frame(tabs, padding=8)
@@ -776,7 +786,8 @@ class App:
         return {"hoop": [self.v_hoop_w.get(), self.v_hoop_h.get()],
                 "margin": self.v_margin.get(), "stitch_len": self.v_stitch.get(),
                 "keep_order": self.v_keep.get(), "knockout": self.v_knockout.get(),
-                "machine_spm": self.v_spm.get(), "pes_version": self.v_pes.get()}
+                "machine_spm": self.v_spm.get(), "pes_version": self.v_pes.get(),
+                "cut_jumps": self.v_cut.get(), "cut_dist": self.v_cut_mm.get()}
 
     def save_project(self, save_as: bool = False) -> bool:
         doc = self.doc
@@ -821,6 +832,9 @@ class App:
         for key, var in (("keep_order", self.v_keep), ("knockout", self.v_knockout)):
             if key in st:
                 var.set(bool(st[key]))
+        # projects from before this setting were planned without cuts
+        self.v_cut.set(bool(st.get("cut_jumps", False)))
+        self.v_cut_mm.set(str(st.get("cut_dist", "10")))
         try:
             self._read_hoop()
         except ValueError:
@@ -960,6 +974,9 @@ class App:
         note = ("" if MACHINE_FORMATS[ext][1] or rep.color_blocks < 2 else
                 f"  {ext.lstrip('.').upper()} files don't store thread colours: the machine will "
                 f"stop {rep.color_blocks - 1} time(s) for you to change thread.")
+        if ext == ".pes" and rep.cut_count:
+            note += (f"  {rep.cut_count} automatic thread cut(s): turn on the machine's thread "
+                     f"cutting (scissors key), and press start after each cut.")
         self.set_status(f"Saved {path}.{tip}{note}", OK_COLOUR)
 
     # ---------------------------------------------------------------- objects list
@@ -1476,16 +1493,27 @@ class App:
         if hoop[0] > 0 and hoop[1] > 0:
             self.doc.set_hoop(hoop, margin)
 
+    def _cut_dist(self) -> float:
+        """The jump length above which the thread is cut, or 0 when that is off."""
+        if not self.v_cut.get():
+            return 0.0
+        mm = float(self.v_cut_mm.get())
+        if not 1 <= mm <= 1000:
+            raise ValueError("jump length out of range")
+        return mm
+
     def refresh(self):
         self._job = None
         try:
             self._read_hoop()
             settings = Settings(stitch_len=float(self.v_stitch.get()), keep_order=self.v_keep.get(),
                                 knockout=self.v_knockout.get(),
-                                machine_spm=max(100, int(float(self.v_spm.get()))))
+                                machine_spm=max(100, int(float(self.v_spm.get()))),
+                                cut_dist=self._cut_dist())
             res = self.doc.plan(settings)
         except ValueError:
-            res = PlanResult(None, "Hoop, margin, stitch length and machine speed must be numbers.",
+            res = PlanResult(None, "Hoop, margin, stitch length, machine speed and the jump "
+                             "length for cutting (1 mm or more) must be numbers.",
                              self.doc.build_design()[1])
         self.placed = res.placed
         self.plan = res.plan
@@ -1550,7 +1578,8 @@ class App:
         self.l_time.configure(
             text=f"About {format_minutes(rep.total_minutes)}: {format_minutes(rep.sew_minutes)} "
                  f"sewing + {format_minutes(rep.change_minutes)} for {rep.color_blocks - 1} "
-                 f"thread change(s)")
+                 f"thread change(s)" + (f" and {rep.cut_count} cut(s)" if rep.cut_count else "")
+                 + f".  Threads to snip by hand: {rep.loose_count}")
 
     def move_stop(self, step: int):
         """Move the selected colour stop earlier or later in the sewing order."""
